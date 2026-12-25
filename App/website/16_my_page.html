@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+{# =====================================================================================
+     STUDENT PRACTICE PAGE  (address: http://127.0.0.1:5000/my-page)
+     - Plain HTML: change any text below, save (Ctrl+S), then press F5 in the browser.
+     - {{ ... }} shows a value from the database.  {% ... %} repeats or checks something.
+     - The Python code of this page is in App/python/student_pages.py
+     Notes between curly-brace-hash marks (like this one) are never sent to the browser.
+     ===================================================================================== #}
+{% import 'icons.html' as ui %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My page | Autism Support</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    body { padding: 24px; }
+    table { border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }
+    th { background: #eef; }
+    .hidden { color: #999; }
+  </style>
+</head>
+<body>
+  {{ ui.brand_bar() }}
+
+  <h1>My practice page</h1>
+  <p>Welcome to my page.</p>
+
+  <!-- Table "learner": try changing display_name in DBeaver -->
+  <h2>The child</h2>
+  <p>Name: <b>{{ child.display_name or "(empty)" }}</b> · Language: <b>{{ child.language }}</b></p>
+
+  <!-- Table "board_cards": try changing label_en or is_visible in DBeaver -->
+  <h2>Picture cards</h2>
+  <table>
+    <tr><th>card_id</th><th>category</th><th>label_en</th><th>label_ar</th><th>image</th><th>is_visible</th></tr>
+    {% for card in cards %}
+    <tr class="{{ 'hidden' if not card.is_visible }}">
+      <td>{{ card.card_id }}</td><td>{{ card.category }}</td><td>{{ card.label_en }}</td>
+      <td>{{ card.label_ar }}</td><td>{{ card.image }}</td><td>{{ card.is_visible }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <p><a href="{{ url_for('learner.board') }}">Open the real communication board →</a></p>
+
+</body>
+</html>

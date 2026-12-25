@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+{% import 'icons.html' as ui %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account | Autism Support</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='parent.css') }}">
+  <style>
+    body { display: grid; place-items: center; padding: 16px; background: linear-gradient(140deg, #1f2a44, #2a3760 55%, #46328f); }
+    .box { width: min(440px, calc(100vw - 32px)); text-align: center; padding: 34px 30px; border-radius: var(--radius-l); }
+    .logo-top { display: flex; justify-content: center; }
+    h1 { font-size: 26px; margin: 14px 0 4px; } .sub { color: var(--soft); margin: 0 0 18px; }
+    label { display: block; text-align: start; font-weight: 700; margin: 12px 0 6px; }
+    input { text-align: center; font-size: 18px; font-weight: 700; direction: ltr; }
+    .rule { display: block; text-align: start; color: var(--soft); margin-top: 6px; }
+    .btn { width: 100%; margin-top: 20px; }
+    .other { margin: 18px 0 0; } .other a { color: var(--blue); font-weight: 700; }
+  </style>
+</head>
+<body>
+{# ===== CREATE ACCOUNT PAGE: a new row in the table "users". Code: App/python/login_page.py ===== #}
+<form class="card box" method="post">
+  <div class="logo-top">{{ ui.logo(72) }}</div>
+  <h1>Create an account</h1>
+  <p class="sub">إنشاء حساب · For parents and teachers</p>
+  {% for message in get_flashed_messages() %}<div class="toast warn" role="alert">{{ message }}</div>{% endfor %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label for="email">Email · البريد الإلكتروني</label>
+  <input id="email" type="email" name="email" value="{{ email }}" maxlength="254" placeholder="name@example.com" autocomplete="email" required autofocus>
+  <label for="username">Name · الاسم</label>
+  <input id="username" type="text" name="username" value="{{ username }}" minlength="3" maxlength="30" autocomplete="username" required>
+  <small class="rule">3 to 30 letters or numbers, no spaces</small>
+  <label for="password">Password · كلمة المرور</label>
+  <input id="password" type="password" name="password" minlength="8" autocomplete="new-password" required>
+  <small class="rule">At least 8 characters, with a letter and a number</small>
+  <label for="password_again">The same password again · أعد كلمة المرور</label>
+  <input id="password_again" type="password" name="password_again" minlength="8" autocomplete="new-password" required>
+  <button class="btn lg" type="submit">Create account · إنشاء</button>
+  <p class="other">Already have an account? <a href="{{ url_for('login.login') }}">Log in · دخول</a></p>
+</form>
+</body>
+</html>

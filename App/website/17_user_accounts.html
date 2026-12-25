@@ -1,0 +1,85 @@
+{% extends '00_parent_layout.html' %}
+{# ===== USERS PAGE (admin only): the table "users" - add, change, delete accounts. Code: App/python/user_pages.py ===== #}
+{% import 'icons.html' as ui %}
+{% block title %}Users{% endblock %}
+{% block style %}
+<style>
+  .add { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 18px; }
+  .add label.title { margin: 0 0 6px; }
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .levels div { background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; color: var(--soft); }
+  .levels b { display: block; color: var(--ink); font-size: 15px; }
+  table.tbl td { vertical-align: middle; }
+  .accounts { overflow-x: auto; }
+  table.tbl select, table.tbl input[type=password] { padding: 8px 10px; font-size: 14px; width: auto; min-width: 92px; }
+  table.tbl input[type=password] { width: 140px; }
+  .role { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 800; }
+  .role.admin { background: var(--ai-soft); color: var(--ai-dark); } .role.parent { background: var(--blue-soft); color: var(--blue-dark); }
+  .role.child { background: var(--green-soft); color: var(--green-dark); }
+  .off td { opacity: .55; } .when { white-space: nowrap; font-size: 13px; color: var(--soft); }
+  .row-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .del { background: none; border: 0; color: #b4232a; font: 700 14px var(--font); cursor: pointer; text-decoration: underline; }
+  @media (max-width: 900px) { .add, .levels { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+{% block heading %}Users{% endblock %}
+{% block lead %}Who can log in, and what each level can open. Passwords are saved only as a secure code (hash), never as text.{% endblock %}
+{% block content %}
+  <div class="levels">
+    <div><b>Admin</b>Everything, and this Users page</div>
+    <div><b>Parent</b>The child's screens and the parent area</div>
+    <div><b>Child</b>The child's screens only (Home, Talk, Games)</div>
+  </div>
+
+  <!-- ADD: a new row in the table users -->
+  <form class="card add" method="post" action="{{ url_for('users.add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label class="title" for="username">Name</label><input id="username" type="text" name="username" maxlength="30" required autocomplete="off"></div>
+    <div><label class="title" for="password">Password</label><input id="password" type="password" name="password" required autocomplete="new-password"></div>
+    <div><label class="title" for="role">Level</label>
+      <select id="role" name="role">{% for key, name in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == 'child' }}>{{ name }}</option>{% endfor %}</select></div>
+    <button class="btn go" type="submit">{{ ui.icon('plus', 18) }} Add user</button>
+  </form>
+
+  <!-- DISPLAY, CHANGE and DELETE: one row of the table users per line -->
+  <div class="card accounts">
+    {# the Save button of each line sends this form (the fields point to it with form="f...") #}
+    {% for account in accounts if not account.is_main %}
+      <form method="post" action="{{ url_for('users.change', user_id=account.user_id) }}" id="f{{ account.user_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+    {% endfor %}
+    <table class="tbl">
+      <tr><th>Name</th><th>Email</th><th>Level</th><th>Can log in</th><th>New password</th><th>Last login</th><th></th></tr>
+      {% for account in accounts %}
+        <tr class="{{ '' if account.is_active else 'off' }}">
+          <td><b>{{ account.username }}</b>{% if account.is_main %}<br><small class="muted">main account (App/.env)</small>{% elif account.user_id == me %}<br><small class="muted">you</small>{% endif %}</td>
+          <td>{{ account.email or '-' }}</td>
+          {% if account.is_main %}
+            <td><span class="role admin">Admin</span></td><td>Yes</td><td class="muted">change it in App/.env</td>
+            <td class="when">{{ (account.last_login or 'never')[:16] }}</td><td></td>
+          {% else %}
+            <td><select name="role" form="f{{ account.user_id }}" aria-label="Level of {{ account.username }}">
+              {% for key, name in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == account.role }}>{{ name }}</option>{% endfor %}</select></td>
+            <td><select name="is_active" form="f{{ account.user_id }}" aria-label="Can {{ account.username }} log in">
+              <option value="1" {{ 'selected' if account.is_active }}>Yes</option><option value="0" {{ 'selected' if not account.is_active }}>No</option></select></td>
+            <td><input type="password" name="new_password" form="f{{ account.user_id }}" placeholder="keep the same" autocomplete="new-password" aria-label="New password for {{ account.username }}"></td>
+            <td class="when">{{ (account.last_login or 'never')[:16] }}</td>
+            <td><div class="row-actions">
+              <button class="btn sm" type="submit" form="f{{ account.user_id }}">Save</button>
+              <form method="post" action="{{ url_for('users.delete', user_id=account.user_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="del" type="submit" data-confirm="Delete the account “{{ account.username }}”? It cannot log in any more.">Delete</button>
+              </form></div></td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+{% endblock %}
+{% block script %}
+<script>
+  // Ask before deleting an account
+  document.querySelectorAll("[data-confirm]").forEach(button =>
+    button.addEventListener("click", event => { if (!confirm(button.dataset.confirm)) event.preventDefault(); }));
+</script>
+{% endblock %}

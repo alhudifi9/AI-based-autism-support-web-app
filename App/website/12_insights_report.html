@@ -1,0 +1,63 @@
+{% extends '00_parent_layout.html' %}
+{% import 'icons.html' as ui %}
+{% set band_labels = {'morning': 'Morning', 'afternoon': 'Afternoon', 'evening': 'Evening'} %}
+{% block title %}Weekly report{% endblock %}
+{% block style %}
+<style>
+  .report-head { display: flex; align-items: center; gap: 16px; padding: 22px; border-radius: var(--radius); margin-bottom: 16px; color: #fff;
+                 background: #2f6db0; box-shadow: var(--shadow); }
+  .report-head h2 { margin: 0; font-size: 24px; } .report-head p { margin: 4px 0 0; opacity: .9; }
+  .period a { padding: 8px 14px; border-radius: 999px; font-weight: 800; font-size: 14px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-2); }
+  .period a.on { background: var(--ai); color: #fff; box-shadow: none; }
+  ol.steps-list { margin: 0; padding-inline-start: 22px; line-height: 1.7; font-weight: 700; }
+  .disclaimer { font-size: 12px; color: var(--soft); margin-top: 18px; }
+</style>
+{% endblock %}
+{% block heading %}Weekly report{% endblock %}
+{% block lead %}What the app found in the child's answers.{% endblock %}
+{% block actions %}
+  <div class="period no-print">
+    <a class="{{ 'on' if report.days == 7 }}" href="?days=7">Last 7 days</a>
+    <a class="{{ 'on' if report.days == 30 }}" href="?days=30">Last 30 days</a>
+  </div>
+  <button class="btn sm no-print" onclick="window.print()">{{ ui.icon('print', 18) }} Print / save as PDF</button>
+{% endblock %}
+{% block content %}
+  <div class="report-head">
+    <div><h2>The last {{ report.days }} days</h2>
+      <p>{{ report.usage.answers }} answers on {{ report.usage.days }} days. {{ report.patterns.taps }} picture cards tapped.</p></div>
+  </div>
+
+  {% if not report.enough %}<div class="toast warn">There is not much data in this period yet ({{ report.usage.answers }} answers), so some findings are missing. Play a few more days for a fuller report.</div>{% endif %}
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>Key findings</h3>
+      {% for f in report.findings %}<div class="insight"><span class="ico">{{ f.icon }}</span><div><b>{{ f.text }}</b><p>Based on {{ f.basis }}</p></div></div>
+      {% else %}<p class="muted">No findings yet for this period.</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h3>Suggested next steps</h3>
+      <ol class="steps-list">{% for step in report.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>Time of day</h3>
+      <p class="lead">Right answers in each part of the day.</p>
+      {% for b in report.timing.table %}
+        <div class="hbar"><span>{{ band_labels[b.band] }}</span><div class="track"><div class="fill" style="width: {{ ((b.accuracy or 0) * 100)|round if b.answers >= 8 else 0 }}%; background: var(--blue)"></div></div>
+          <b>{{ ((b.accuracy * 100)|round|int ~ '%') if b.answers >= 8 else '–' }}</b></div>
+      {% endfor %}
+      <p class="muted" style="font-size: 13px; margin: 8px 0 0">– means fewer than 8 answers, which is too few to say.</p>
+    </div>
+    <div class="card">
+      <h3>Messages used most</h3>
+      <p class="lead">From the talk board.</p>
+      {% for a, b, n in report.patterns.pairs %}<div class="kv" style="padding: 6px 0"><b>{{ a }} {{ b }}</b><span>{{ n }} times</span></div>
+      {% else %}<p class="muted">No messages yet.</p>{% endfor %}
+    </div>
+  </div>
+  <p class="disclaimer">This report does not replace the advice of the child's teacher or therapist.</p>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends '00_parent_layout.html' %}
+{% import 'charts.html' as charts %}
+{% import 'icons.html' as ui %}
+{# A short page that can be explained aloud: three steps, a box to try, the last choices, the data buttons.
+   The test results of the model (charts and scores) are in the project report. #}
+{% set reasons = {'level_up': ('up', 'Harder'), 'easier': ('down', 'Easier'), 'same': ('same', 'Same level'), 'start': ('start', 'First question'), 'after_break': ('start', 'After a break')} %}
+{% block title %}How the AI works{% endblock %}
+{% block heading %}How the AI works{% endblock %}
+{% block lead %}The AI chooses the next question, so the games are not too easy and not too hard.{% endblock %}
+{% block content %}
+  <!-- 1. The idea in three steps -->
+  <div class="grid g3">
+    <div class="card"><h3>1. The child answers</h3><p>The app saves if the answer was right, how long it took, and if a hint was used.</p></div>
+    <div class="card"><h3>2. The AI guesses</h3><p>It guesses the chance that the next answer will be right, for example 75%.</p></div>
+    <div class="card"><h3>3. The app chooses the level</h3><p>3 right answers in a row and a good chance: harder. 2 wrong answers in a row: easier.</p></div>
+  </div>
+
+  <!-- 2. Try it -->
+  <div class="card" style="margin-bottom: 16px">
+    <h3>Try the AI</h3>
+    <p class="lead">Choose a question. The AI guesses the child's chance of a right answer. Nothing is saved.</p>
+    <form id="whatif" class="grid g3" style="margin: 0">
+      <select name="skill" aria-label="Skill">{% for s, titles in SKILL_TITLES.items() %}<option value="{{ s }}">{{ titles[0] }}</option>{% endfor %}</select>
+      <select name="game" aria-label="Game">{% for g in games %}<option value="{{ g }}">{{ g.replace('_', ' ')|capitalize }}</option>{% endfor %}</select>
+      <select name="level" aria-label="Level">{% for n in range(1, 7) %}<option value="{{ n }}">Level {{ n }}</option>{% endfor %}</select>
+    </form>
+    <div style="display: flex; align-items: center; gap: 18px; margin-top: 16px">
+      <div id="gauge">{{ charts.gauge(0, 110, text='?') }}</div>
+      <div id="whatif-text" style="flex: 1; font-size: 18px; font-weight: 700">Choose a skill, a game and a level.</div>
+    </div>
+  </div>
+
+  <!-- 3. The last choices -->
+  <div class="card" style="margin-bottom: 16px">
+    <h3>Last choices of the AI</h3>
+    <table class="tbl">
+      <tr><th>Choice</th><th>Next question</th><th>Chance of a right answer</th><th>Time</th></tr>
+      {% for r in decisions %}{% set kind, label = reasons.get(r.reason, ('same', r.reason)) %}
+        <tr><td><span class="dot {{ kind }}" style="display: inline-grid; width: auto; padding: 0 8px; height: 26px">{{ label }}</span></td>
+          <td>{{ SKILL_TITLES[r.skill][0] }}, {{ r.activity_type.replace('_', ' ') }}, level {{ r.difficulty_level }}</td>
+          <td>{{ (r.predicted_p * 100)|round|int }}%</td><td class="muted">{{ r.created_at[5:16] }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No choices yet. Play a game on the child screens.</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <!-- 4. The data -->
+  <div class="card">
+    <h3>Data</h3>
+    <p>{% if active %}The AI learned from {{ '{:,}'.format(active.rows_used) }} answers of real students.{% else %}The AI has not been trained yet, so the app uses the child's skill rating.{% endif %}
+      This child has {{ counts.attempts }} saved answers.</p>
+    <form method="post" action="{{ url_for('parent.retrain') }}" class="no-print" style="display: flex; gap: 12px; flex-wrap: wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <a class="btn sm" href="{{ url_for('parent.export_csv') }}">Export answers (CSV)</a>
+      <button class="btn ghost sm" style="box-shadow: inset 0 0 0 2px var(--line-2)" type="submit">Retrain the AI (about 1 minute)</button>
+    </form>
+  </div>
+{% endblock %}
+
+{% block script %}
+<script>
+  // "Try the AI": ask the server for the predicted chance (the same prediction the games use)
+  const form = document.getElementById("whatif"), csrf = document.querySelector('meta[name="csrf-token"]').content;
+  async function ask() {
+    const data = Object.fromEntries(new FormData(form));
+    form.level.querySelectorAll("option").forEach(o => o.disabled = data.game === "memory" && Number(o.value) > 4);
+    if (data.game === "memory" && Number(data.level) > 4) { form.level.value = "4"; data.level = "4"; }
+    const reply = await fetch("{{ url_for('parent.what_if') }}", { method: "POST", body: JSON.stringify(data),
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf } }).then(r => r.json());
+    if (reply.error) { document.getElementById("whatif-text").textContent = reply.error; return; }
+    const p = Math.round(reply.chance * 100), circle = document.querySelectorAll("#gauge circle")[1];
+    circle.setAttribute("stroke-dasharray", `${(2 * Math.PI * 34 * reply.chance).toFixed(1)} 213.6`);
+    document.querySelector("#gauge text").textContent = p + "%";
+    const level = Number(data.level), last = data.game === "memory" ? 4 : 6;
+    const advice = p > 85 ? (level < last ? "This is easy. A harder level is better." : "This is easy, but it is the hardest level.")
+      : p < 70 ? (level > 1 ? "This is hard. An easier level is better." : "This is a little hard, but it is the easiest level.")
+      : "This is just right.";
+    document.getElementById("whatif-text").textContent = `${p}% chance of a right answer. ${advice}`;
+  }
+  form.addEventListener("change", ask);
+  ask();
+</script>
+{% endblock %}

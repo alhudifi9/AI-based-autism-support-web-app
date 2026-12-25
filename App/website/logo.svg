@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- LOGO of the app: the mascot with a speech bubble (communication). Used on every page and as the browser tab icon. -->
+  <title>Autism Support</title>
+  <defs>
+    <linearGradient id="logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a63d6"/><stop offset="1" stop-color="#4b3aa0"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#logo-bg)"/>
+  <path d="M60 20c4 0 6 4 4 9" stroke="#9fdcc0" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M64 27c7-7 16-5 17 1-7 5-13 4-17-1z" fill="#6fcf97"/>
+  <rect x="22" y="32" width="74" height="72" rx="35" fill="#efeafd"/>
+  <ellipse cx="47" cy="62" rx="7.5" ry="9.5" fill="#1f2a44"/>
+  <ellipse cx="71" cy="62" rx="7.5" ry="9.5" fill="#1f2a44"/>
+  <circle cx="49.5" cy="58.5" r="2.6" fill="#fff"/>
+  <circle cx="73.5" cy="58.5" r="2.6" fill="#fff"/>
+  <circle cx="36" cy="79" r="5.5" fill="#ef7d6b" opacity=".55"/>
+  <circle cx="82" cy="79" r="5.5" fill="#ef7d6b" opacity=".55"/>
+  <path d="M48 81q11 11 22 0" stroke="#1f2a44" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <path d="M86 80h24a7 7 0 0 1 7 7v13a7 7 0 0 1-7 7h-9l-9 8v-8h-6a7 7 0 0 1-7-7V87a7 7 0 0 1 7-7z" fill="#f5b93a" stroke="#4b3aa0" stroke-width="3.5"/>
+  <circle cx="91" cy="93.5" r="3" fill="#fff"/><circle cx="100" cy="93.5" r="3" fill="#fff"/><circle cx="109" cy="93.5" r="3" fill="#fff"/>
+</svg>

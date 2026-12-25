@@ -1,0 +1,50 @@
+"""The login page (the first screen of the app) and the Create account page (/register).
+
+The main account is in App/.env (default user / user); every other account is in the table "users".
+"""
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+
+from security import check_login, is_logged_in, register_account, register_is_on
+from users import UserError
+
+bp = Blueprint("login", __name__)
+
+
+def safe_next_page():
+    """After logging in, go back to the page that was asked for, but only a page of this app."""
+    next_page = request.args.get("next", "")
+    is_own_page = next_page.startswith("/") and not next_page.startswith("//")
+    return next_page if is_own_page and next_page != url_for("login.login") else url_for("learner.home")
+
+
+@bp.route("/login", methods=["GET", "POST"])
+def login():
+    if is_logged_in():
+        return redirect(safe_next_page())
+    if request.method == "POST":
+        if check_login(request.form.get("username", ""), request.form.get("password", "")):
+            return redirect(safe_next_page())
+        flash("The name or the password is not right. Try again.")
+    return render_template("15_login.html", lang="en", can_register=register_is_on())
+
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    """Create account: email, name and password. The new account is logged in at once."""
+    if is_logged_in():
+        return redirect(url_for("learner.home"))
+    form = request.form
+    if request.method == "POST":
+        try:
+            register_account(form.get("email", ""), form.get("username", ""), form.get("password", ""),
+                             form.get("password_again", ""))
+            return redirect(url_for("learner.home"))
+        except UserError as problem:
+            flash(str(problem))
+    return render_template("18_register.html", lang="en", email=form.get("email", ""), username=form.get("username", ""))
+
+
+@bp.route("/logout")
+def logout():
+    session.clear()                                   # also closes the parent area
+    return redirect(url_for("login.login"))

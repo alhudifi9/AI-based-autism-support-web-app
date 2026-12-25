@@ -1,0 +1,69 @@
+{% extends '00_parent_layout.html' %}
+{% import 'icons.html' as ui %}
+{% block title %}Board settings{% endblock %}
+{% block style %}
+<style>
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 8px; }
+  .mini { background: var(--surface); border-radius: 18px; padding: 14px 12px; text-align: center; box-shadow: var(--shadow-s), inset 0 0 0 2px var(--green-soft); }
+  .mini.off { opacity: .55; box-shadow: var(--shadow-s), inset 0 0 0 2px var(--line); }
+  .mini .pic { width: 70px; height: 70px; object-fit: contain; } .mini b { display: block; } .mini small { color: var(--soft); }
+  .mini .btn { margin-top: 10px; width: 100%; }
+  .mini.off .btn { background: var(--soft); }
+  h2 { font-size: 18px; margin: 22px 0 10px; }
+  .add { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items: end; margin-bottom: 8px; }
+  .add .picture { grid-column: span 2; }
+  .add label.title { margin: 0 0 6px; } .add .preview { width: 46px; height: 46px; object-fit: contain; }
+  .add .pick { display: flex; gap: 8px; align-items: center; }
+  .mini .del { margin-top: 6px; width: 100%; background: none; border: 0; color: var(--soft); font: 700 13px var(--font); cursor: pointer; text-decoration: underline; }
+  .mini .del:hover { color: #b4232a; }
+  @media (max-width: 900px) { .add { grid-template-columns: 1fr; } .add .picture { grid-column: auto; } }
+</style>
+{% endblock %}
+{% block heading %}Communication board{% endblock %}
+{% block lead %}Add, show, hide or delete picture cards on the child's board. Hidden cards keep their history and are never suggested by the AI. Symbols: Tawasol (Mada, Qatar), CC BY-SA 4.0.{% endblock %}
+{% block content %}
+  <!-- ADD: a new row in the table board_cards -->
+  <form class="card add" method="post" action="{{ url_for('parent.add_card') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label class="title" for="label_en">Word (English)</label><input id="label_en" type="text" name="label_en" maxlength="40" required></div>
+    <div><label class="title" for="label_ar">Word (Arabic)</label><input id="label_ar" type="text" name="label_ar" maxlength="40" dir="rtl" required></div>
+    <div><label class="title" for="category">Group</label>
+      <select id="category" name="category">{% for key, names in CATEGORY_NAMES.items() %}<option value="{{ key }}">{{ names[0] }}</option>{% endfor %}</select></div>
+    <div class="picture"><label class="title" for="image">Picture</label>
+      <div class="pick"><select id="image" name="image">{% for name in pictures %}<option value="{{ name }}">{{ name.rsplit('.', 1)[0].replace('_', ' ') }}</option>{% endfor %}</select>
+        <img class="preview" id="preview" src="{{ url_for('learner.symbol', name=pictures[0]) if pictures }}" alt=""></div></div>
+    <button class="btn go" type="submit">{{ ui.icon('plus', 18) }} Add card</button>
+  </form>
+  {% if patterns.pairs %}
+  <div class="card ai-card" style="margin-bottom: 8px">
+    <h3>{{ ui.icon('brain', 18) }} What the board's AI has learned</h3>
+    <p class="lead">From {{ patterns.taps }} taps in {{ patterns.sentences }} messages. The AI suggests these next pictures on the child's board.</p>
+    {% for a, b, n in patterns.pairs %}<span class="chip ai" style="margin: 0 6px 6px 0">“{{ a }}” → “{{ b }}” × {{ n }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% for key, names in CATEGORY_NAMES.items() %}
+    <h2>{{ names[0] }} / {{ names[1] }}</h2>
+    <div class="cards">
+      {% for card in cards if card.category == key %}
+        <form class="mini {{ '' if card.is_visible else 'off' }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="card_id" value="{{ card.card_id }}">
+          <img class="pic" src="{{ url_for('learner.symbol', name=card.image) }}" alt="{{ card.label_en }}"><b>{{ card.label_en }}</b><small>{{ card.label_ar }}</small>
+          <button class="btn sm {{ 'go' if card.is_visible }}" type="submit">{{ 'Shown ✓' if card.is_visible else 'Hidden' }}</button>
+          <!-- DELETE: removes the row from board_cards (and its taps) -->
+          <button class="del" type="submit" formaction="{{ url_for('parent.delete_card', card_id=card.card_id) }}"
+                  data-confirm="Delete the card “{{ card.label_en }}”? Its saved taps are deleted too. Hide keeps them.">Delete</button>
+        </form>
+      {% endfor %}
+    </div>
+  {% endfor %}
+{% endblock %}
+{% block script %}
+<script>
+  // Show the chosen picture, and ask before deleting a card
+  const pick = document.getElementById("image"), preview = document.getElementById("preview");
+  pick?.addEventListener("change", () => { preview.src = preview.src.replace(/[^/]+$/, encodeURIComponent(pick.value)); });
+  document.querySelectorAll("[data-confirm]").forEach(button =>
+    button.addEventListener("click", event => { if (!confirm(button.dataset.confirm)) event.preventDefault(); }));
+</script>
+{% endblock %}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+{% import 'icons.html' as ui %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picture credits | Autism Support</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .page { min-height: 0; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; font-size: 15px; margin-top: 16px; }
+    th, td { text-align: start; padding: 8px 12px; border: 1px solid #d5d9e4; }
+    td a { white-space: nowrap; }
+    td img { display: block; width: 48px; height: 48px; object-fit: cover; }
+    a { text-decoration: underline; }
+  </style>
+</head>
+<body class="child">
+<div class="page">
+  {{ ui.brand_bar() }}
+  <p><a href="{{ url_for('learner.home') }}">Back to home</a></p>
+  <h1>Picture credits</h1>
+  <p>The photos are real photos from the internet with a free license. They were cropped to a square.<br>
+    The talk board pictures are Tawasol Symbols (Mada, Qatar), CC BY-SA 4.0.</p>
+  <div style="overflow-x: auto"><table>
+    <tr><th>Photo</th><th>Name</th><th>Photographer</th><th>License</th><th>Source</th></tr>
+    {% for p in photos %}
+      <tr><td><img src="{{ url_for('learner.photo', name=p.key ~ '.jpg') }}" alt="" loading="lazy"></td>
+        <td>{{ p.title or p.key }}</td><td>{{ p.creator or 'unknown' }}</td>
+        <td><a href="{{ p.license_url }}" rel="noopener">{{ {'cc0': 'CC0', 'pdm': 'Public domain'}.get(p.license, 'CC ' ~ p.license|upper ~ ' ' ~ p.license_version) }}</a></td>
+        <td><a href="{{ p.source_page }}" rel="noopener">Open</a></td></tr>
+    {% else %}<tr><td colspan="5">No photos are installed yet: run tools/prepare_photos.py.</td></tr>{% endfor %}
+  </table></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,59 @@
+"""The Users page (admin only): see, add, change and delete the accounts in the table "users".
+
+Address: http://127.0.0.1:5000/parent/users (log in with an admin account, then type the parent password).
+"""
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
+import users
+from database import get_db
+from security import admin_required, current_user, parent_required
+from texts import current_lang
+
+bp = Blueprint("users", __name__, url_prefix="/parent/users")
+
+
+@bp.route("")
+@parent_required
+@admin_required
+def user_list():
+    return render_template("17_user_accounts.html", lang=current_lang(), accounts=users.list_users(get_db()),
+                           roles=users.ROLES, me=current_user()["user_id"])
+
+
+@bp.post("/add")
+@parent_required
+@admin_required
+def add():
+    form = request.form
+    try:
+        users.add_user(get_db(), form.get("username", ""), form.get("password", ""), form.get("role", ""))
+        flash(f"The account \"{form.get('username', '').strip()}\" was added.")
+    except users.UserError as problem:
+        flash(f"The account was not added: {problem}")
+    return redirect(url_for("users.user_list"))
+
+
+@bp.post("/<int:user_id>/change")
+@parent_required
+@admin_required
+def change(user_id):
+    form = request.form
+    try:
+        users.change_user(get_db(), user_id, form.get("role", ""), form.get("is_active") == "1",
+                          form.get("new_password", ""), current_user()["user_id"])
+        flash("The account was saved.")
+    except users.UserError as problem:
+        flash(f"The account was not saved: {problem}")
+    return redirect(url_for("users.user_list"))
+
+
+@bp.post("/<int:user_id>/delete")
+@parent_required
+@admin_required
+def delete(user_id):
+    try:
+        name = users.delete_user(get_db(), user_id, current_user()["user_id"])
+        flash(f"The account \"{name}\" was deleted.")
+    except users.UserError as problem:
+        flash(f"The account was not deleted: {problem}")
+    return redirect(url_for("users.user_list"))
