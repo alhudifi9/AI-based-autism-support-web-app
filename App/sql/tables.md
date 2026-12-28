@@ -8,7 +8,7 @@ as [`schema.sql`](schema.sql).
 
 | # | Table | What it stores |
 | --- | --- | --- |
-| 1 | [`learner`](#learner) | The child's profile and settings. Every other child table links here. |
+| 1 | [`learner`](#learner) | Each child's profile and settings, and their parent account. Every other child table links here. |
 | 2 | [`board_cards`](#board_cards) | The picture cards on the communication board. |
 | 3 | [`communication_log`](#communication_log) | One row for every tap on a board card. |
 | 4 | [`activities`](#activities) | The game questions and how hard each one is. |
@@ -17,7 +17,7 @@ as [`schema.sql`](schema.sql).
 | 7 | [`model_versions`](#model_versions) | Each trained AI model and how well it did. |
 | 8 | [`recommendations`](#recommendations) | Every next activity the AI chose, and why. |
 | 9 | [`break_events`](#break_events) | Every break the app suggested. |
-| 10 | [`users`](#users) | Who can log in, and at which level. Not linked to the other tables. |
+| 10 | [`users`](#users) | Who can log in, and at which level. Linked to `learner`: a parent has one or more children. |
 
 ## Relationships
 
@@ -26,6 +26,8 @@ center of the database; `activities` and `model_versions` are shared and do not 
 
 ```mermaid
 erDiagram
+    users |o--o{ learner : "is the parent of"
+    learner |o--o{ users : "is opened by child account"
     learner ||--o{ board_cards : "has"
     board_cards ||--o{ communication_log : "is tapped in"
     learner ||--o{ communication_log : "taps"
@@ -40,6 +42,8 @@ erDiagram
 
 | From (one) | To (many) | Linked by | In words |
 | --- | --- | --- | --- |
+| [`users`](#users) | [`learner`](#learner) | `learner.parent_id` → `users.user_id` | A parent account has one or more children |
+| [`learner`](#learner) | [`users`](#users) | `users.learner_id` → `learner.learner_id` | A child-level account opens one child |
 | [`learner`](#learner) | [`board_cards`](#board_cards) | `board_cards.learner_id` → `learner.learner_id` | A child has many picture cards on the board |
 | [`board_cards`](#board_cards) | [`communication_log`](#communication_log) | `communication_log.card_id` → `board_cards.card_id` | A card can be tapped many times |
 | [`learner`](#learner) | [`communication_log`](#communication_log) | `communication_log.learner_id` → `learner.learner_id` | A child makes many taps |
@@ -53,17 +57,17 @@ erDiagram
 
 ## learner
 
-The child's profile and settings. Every other child table links here.
+One row for each child: the profile and settings. Every other child table links here.
 
 | Column | Type | Key / rule | Meaning |
 | --- | --- | --- | --- |
 | `learner_id` | INTEGER | **Primary key** | Number of the child |
-| `display_name` | TEXT | required | Child's name |
+| `display_name` | TEXT | required | Nickname of the child, never the full name |
+| `parent_id` | INTEGER | **Link →** [`users`](#users) | The parent account of this child. One parent can have many children. Empty = no parent yet, only the admin sees the child |
 | `language` | TEXT | required, default `'en'` | en or ar |
 | `preferred_activities` | TEXT | required, default `''` | Favorite skills, separated by commas |
 | `calm_mode` | INTEGER | required, default `0` | 1 = no animations, softer colors |
 | `picture_style` | TEXT | required, default `'symbols'` | symbols or photos on the board |
-| `parent_password_hash` | TEXT | required, default `''` | The parent password after hashing. Empty = not chosen yet |
 | `created_at` | TEXT | required, default `datetime('now', 'localtime')` | When the profile was made |
 
 ## board_cards
@@ -191,7 +195,7 @@ Every break the app suggested.
 
 ## users
 
-Who can log in, and at which level. It is not linked to the other tables. New people make their own
+Who can log in, and at which level. A parent account is linked to its children through `learner.parent_id`. New people make their own
 account on `/register`; it cannot log in until an admin approves it (`is_approved`). All accounts are managed on
 the admin page **Users** (`/parent/users`, admin only). The main admin account is copied from `App/.env`.
 
@@ -201,9 +205,10 @@ the admin page **Users** (`/parent/users`, admin only). The main admin account i
 | `username` | TEXT | required, **unique** (upper and lower case are the same) | Login name |
 | `email` | TEXT | optional, **unique** | Email typed on the **Create account** page. Empty for accounts made on the Users page |
 | `password_hash` | TEXT | required | The password after hashing. The password itself is never stored |
-| `role` | TEXT | required, one of `admin`, `parent`, `child` | Level: admin = everything, parent = child screens and the parent area without the admin options, child = child screens only |
+| `role` | TEXT | required, one of `admin`, `parent`, `child` | Level: admin = everything, parent = only their own children, without the admin options, child = the screens of one child |
 | `is_active` | INTEGER | required, default `1` | 0 = this account cannot log in |
 | `is_main` | INTEGER | required, default `0` | 1 = the admin account written in `App/.env` (cannot be deleted) |
 | `is_approved` | INTEGER | required, default `1` | 0 = registered on `/register` and waiting for the admin, so it cannot log in yet |
+| `learner_id` | INTEGER | **Link →** [`learner`](#learner) | Child accounts only: the child this account opens |
 | `created_at` | TEXT | required, default `datetime('now', 'localtime')` | When the account was made |
 | `last_login` | TEXT | optional | When the account last logged in |

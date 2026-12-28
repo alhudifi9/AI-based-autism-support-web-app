@@ -1,0 +1,67 @@
+{% extends '00_parent_layout.html' %}
+{# ===== CHILDREN PAGE: "My children" (a parent: only their own) or "Children" (the admin: every child).
+   Table: learner. Code: App/python/child_pages.py and App/python/children.py ===== #}
+{% import 'icons.html' as ui %}
+{% block title %}{{ 'Children' if is_admin() else 'My children' }}{% endblock %}
+{% block style %}
+<style>
+  .kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; margin-bottom: 22px; }
+  .kid { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+  .kid.chosen { box-shadow: var(--shadow-s), inset 0 0 0 3px var(--blue); }
+  .kid .top { display: flex; align-items: center; gap: 14px; }
+  .kid .face { width: 58px; height: 58px; flex: none; border-radius: 18px; background: var(--blue-soft); display: grid; place-items: center; font-size: 30px; }
+  .kid h3 { margin: 0; font-size: 22px; overflow-wrap: anywhere; } .kid .info { color: var(--soft); font-size: 14px; margin: 2px 0 0; }
+  .kid .go { display: flex; flex-direction: column; gap: 10px; margin-top: auto; } .kid .go .btn { width: 100%; }
+  .kid .owner { display: flex; gap: 8px; align-items: center; border-top: 2px solid var(--line); padding-top: 12px; font-size: 14px; }
+  .kid .owner select { flex: 1; min-width: 0; padding: 8px 10px; font-size: 14px; }
+  .kid .del { background: none; border: 0; color: #b4232a; font: 700 14px var(--font); cursor: pointer; text-decoration: underline; padding: 0; }
+  .add { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; max-width: 620px; } .add div { flex: 1 1 240px; } .add label.title { margin: 0 0 6px; }
+</style>
+{% endblock %}
+{% block heading %}{{ 'Children' if is_admin() else 'My children' }}{% endblock %}
+{% block lead %}{{ 'Every child in the app, and the parent account of each one.' if is_admin() else 'Choose a child to open the games and picture cards, or to see the progress.' }}{% endblock %}
+{% block content %}
+  <div class="kids">
+    {% for child in children %}
+    {% set done = summary.get(child.learner_id) %}
+    <div class="card kid {{ 'chosen' if child.learner_id == chosen_id }}">
+      <div class="top"><span class="face">🧒</span>
+        <div><h3>{{ child.display_name }}</h3>
+          <p class="info">{% if done %}{{ done.answers }} answers · {{ stars.get(child.learner_id, 0) }} ★ · last played {{ done.last_played[:10] }}{% else %}Has not played yet{% endif %}</p></div></div>
+      <form class="go" method="post" action="{{ url_for('children.open_child', learner_id=child.learner_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" type="submit" name="go" value="screens">{{ ui.icon('screen', 20) }} Open child's screens</button>
+        <button class="btn ghost" type="submit" name="go" value="progress">Progress and settings</button>
+      </form>
+      {% if is_admin() %}
+      <form class="owner" method="post" action="{{ url_for('children.change_parent', learner_id=child.learner_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="p{{ child.learner_id }}"><b>Parent</b></label>
+        <select id="p{{ child.learner_id }}" name="parent_id"><option value="">No parent yet</option>
+          {% for person in parents %}<option value="{{ person.user_id }}" {{ 'selected' if person.user_id == child.parent_id }}>{{ person.username }}</option>{% endfor %}</select>
+        <button class="btn sm" type="submit">Save</button>
+      </form>
+      <form method="post" action="{{ url_for('children.delete', learner_id=child.learner_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="del" type="submit" data-confirm="Delete “{{ child.display_name }}” with all answers and picture cards?">Delete child</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- ADD: a new row in the table learner, with the standard picture cards -->
+  <form class="card add" method="post" action="{{ url_for('children.add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label class="title" for="display_name">Nickname of the child</label>
+      <input id="display_name" type="text" name="display_name" maxlength="30" required autocomplete="off"></div>
+    <button class="btn go" type="submit">{{ ui.icon('plus', 18) }} Add child</button>
+  </form>
+{% endblock %}
+{% block script %}
+<script>
+  // Ask before deleting a child
+  document.querySelectorAll("[data-confirm]").forEach(button =>
+    button.addEventListener("click", event => { if (!confirm(button.dataset.confirm)) event.preventDefault(); }));
+</script>
+{% endblock %}

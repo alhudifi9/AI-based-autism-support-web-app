@@ -20,12 +20,12 @@ LEVEL_STEP = 50              # each level is 50 points harder
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS learner (
     learner_id INTEGER PRIMARY KEY,
-    display_name TEXT NOT NULL,
+    display_name TEXT NOT NULL,                        -- a nickname, never the full name
+    parent_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,      -- the parent; one parent can have many children
     language TEXT NOT NULL DEFAULT 'en',
     preferred_activities TEXT NOT NULL DEFAULT '',     -- skills, separated by commas
     calm_mode INTEGER NOT NULL DEFAULT 0,              -- 1 = no animations, softer colors (set by the parent)
     picture_style TEXT NOT NULL DEFAULT 'symbols',     -- talk board pictures: symbols or photos (set by the parent)
-    parent_password_hash TEXT NOT NULL DEFAULT '',     -- the parent password as a hash; empty = not chosen yet
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
 
 CREATE TABLE IF NOT EXISTS board_cards (
@@ -117,14 +117,16 @@ CREATE TABLE IF NOT EXISTS users (                     -- who can log in, and at
     is_active INTEGER NOT NULL DEFAULT 1,              -- 0 = this account cannot log in
     is_approved INTEGER NOT NULL DEFAULT 1,            -- 0 = registered, waiting for the admin's approval
     is_main INTEGER NOT NULL DEFAULT 0,                -- 1 = the admin account written in App/.env
+    learner_id INTEGER REFERENCES learner(learner_id) ON DELETE SET NULL,   -- child accounts: the child they open
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     last_login TEXT);
 """
 # Columns added after the first version: an older database file gets them on the next start
 NEW_COLUMNS = {"learner": [("calm_mode", "INTEGER NOT NULL DEFAULT 0"), ("picture_style", "TEXT NOT NULL DEFAULT 'symbols'"),
-                           ("parent_password_hash", "TEXT NOT NULL DEFAULT ''")],
+                           ("parent_id", "INTEGER REFERENCES users(user_id) ON DELETE SET NULL")],
                "recommendations": [("elo_p", "REAL")], 
-               "users": [("email", "TEXT COLLATE NOCASE"), ("is_approved", "INTEGER NOT NULL DEFAULT 1")]}
+               "users": [("email", "TEXT COLLATE NOCASE"), ("is_approved", "INTEGER NOT NULL DEFAULT 1"),
+                         ("learner_id", "INTEGER REFERENCES learner(learner_id) ON DELETE SET NULL")]}
 
 # ===== DEMO DATA =====
 # The communication board uses real AAC picture symbols (Tawasol, CC BY-SA 4.0), listed in data/Tawasol_Symbols/symbols.csv
@@ -154,28 +156,46 @@ def close_db(_error=None):
 
 
 def setup_database(database_file: str, add_demo: bool) -> None:
-    """Create the tables, and on the first run add the child's profile, picture cards and games."""
+    """Create the tables, and on the first run add one child with picture cards, the games and the demo accounts."""
     Path(database_file).parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(database_file)
     db.executescript(SCHEMA)
-    add_missing_columns(db)
+    is_older = add_missing_columns(db)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)")   # accounts without an email are allowed
     if add_demo and db.execute("SELECT COUNT(*) FROM learner").fetchone()[0] == 0:
-        add_demo_data(db)
+        add_learner(db, "Child 1", None)
+        is_older = True                                # the first child also needs a parent, see below
     add_missing_activities(db)
     if add_demo and db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         users.add_demo_accounts(db)                    # the main admin is added at the first login (App/.env)
+    if is_older:
+        link_first_children(db)
     db.commit()
     db.close()
 
 
-def add_missing_columns(db: sqlite3.Connection) -> None:
-    """Upgrade an older database file in place (the table and column names are fixed here, not user input)."""
+def add_missing_columns(db: sqlite3.Connection) -> bool:
+    """Upgrade an older database file in place (the table and column names are fixed here, not user input).
+
+    True when the database is from before the version in which a parent can have many children.
+    """
+    is_older = "parent_id" not in {row[1] for row in db.execute("PRAGMA table_info(learner)")}
     for table, columns in NEW_COLUMNS.items():
         present = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
         for name, definition in columns:
             if name not in present:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+    if "parent_password_hash" in {row[1] for row in db.execute("PRAGMA table_info(learner)")}:
+        db.execute("ALTER TABLE learner DROP COLUMN parent_password_hash")     # everyone now uses their own password
+    return is_older
+
+
+def link_first_children(db: sqlite3.Connection) -> None:
+    """Runs once: the children that exist get a nickname and the first parent, and child accounts get the first child."""
+    db.execute("UPDATE learner SET display_name = 'Child ' || learner_id WHERE display_name = ''")
+    db.execute("UPDATE learner SET parent_id = (SELECT user_id FROM users WHERE role = 'parent' AND is_approved = 1 "
+               "ORDER BY user_id LIMIT 1) WHERE parent_id IS NULL")
+    db.execute("UPDATE users SET learner_id = (SELECT MIN(learner_id) FROM learner) WHERE role = 'child'")
 
 
 def add_missing_activities(db: sqlite3.Connection) -> None:
@@ -185,11 +205,22 @@ def add_missing_activities(db: sqlite3.Connection) -> None:
                    "VALUES (?, ?, ?, ?, ?)", (activity_type, skill, item_id, level, FIRST_LEVEL_RATING + LEVEL_STEP * (level - 1)))
 
 
-def add_demo_data(db: sqlite3.Connection) -> None:
-    learner_id = db.execute("INSERT INTO learner (display_name, language) VALUES ('', 'en')").lastrowid
+def add_learner(db: sqlite3.Connection, name: str, parent_id: int | None) -> int:
+    """Add one child with the standard picture cards and return its number."""
+    learner_id = db.execute("INSERT INTO learner (display_name, parent_id) VALUES (?, ?)", (name, parent_id)).lastrowid
     for order, (category, english, arabic, picture) in enumerate(load_cards()):
         db.execute("INSERT INTO board_cards (learner_id, category, label_en, label_ar, image, sort_order) "
                    "VALUES (?, ?, ?, ?, ?, ?)", (learner_id, category, english, arabic, picture, order))
+    return learner_id
+
+
+def delete_learner(db: sqlite3.Connection, learner_id: int) -> Path:
+    """Delete a child with every answer, tap and card. A copy of the database is saved first."""
+    backup = save_copy(db, "delete_child")
+    for table in ("attempts", "communication_log", "break_events", "recommendations", "skill_ratings", "board_cards", "learner"):
+        db.execute(f"DELETE FROM {table} WHERE learner_id = ?", (learner_id,))       # fixed names, not user input
+    db.commit()
+    return backup
 
 
 def backup_database(database_file: str) -> Path:
@@ -206,17 +237,24 @@ def backup_database(database_file: str) -> Path:
     return target
 
 
-def reset_progress(db: sqlite3.Connection, learner_id: int, everything: bool) -> Path:
-    """Start the levels again (everything=False keeps the answers) or delete all progress. A copy is saved first."""
+def save_copy(db: sqlite3.Connection, reason: str) -> Path:
+    """A copy of the whole database in instance/backups, saved before something is deleted."""
     database_file = db.execute("PRAGMA database_list").fetchone()[2]
-    backup = Path(database_file).parent / "backups" / f"autism_app_before_reset_{datetime.now():%Y-%m-%d_%H%M%S}.db"
+    backup = Path(database_file).parent / "backups" / f"autism_app_before_{reason}_{datetime.now():%Y-%m-%d_%H%M%S}.db"
     backup.parent.mkdir(exist_ok=True)
     copy = sqlite3.connect(backup)
     db.backup(copy)
     copy.close()
+    return backup
+
+
+def reset_progress(db: sqlite3.Connection, learner_id: int, everything: bool) -> Path:
+    """Start the levels again (everything=False keeps the answers) or delete all progress. A copy is saved first."""
+    backup = save_copy(db, "reset")
     db.execute("UPDATE skill_ratings SET elo_rating = ?, attempt_count = 0 WHERE learner_id = ?", (START_RATING, learner_id))
-    db.execute("UPDATE activities SET item_rating = ? + ? * (difficulty_level - 1), answer_count = 0",
-               (FIRST_LEVEL_RATING, LEVEL_STEP))
+    if db.execute("SELECT COUNT(*) FROM learner").fetchone()[0] == 1:                  # the item ratings are shared,
+        db.execute("UPDATE activities SET item_rating = ? + ? * (difficulty_level - 1), answer_count = 0",
+                   (FIRST_LEVEL_RATING, LEVEL_STEP))                                  # so other children keep theirs
     db.execute("DELETE FROM recommendations WHERE learner_id = ?", (learner_id,))      # "Continue" starts at level 1
     if everything:
         for table in ("attempts", "communication_log", "break_events"):              # fixed names, not user input

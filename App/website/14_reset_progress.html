@@ -13,8 +13,8 @@
   .confirm input { width: 22px; height: 22px; accent-color: var(--amber); }
 </style>
 {% endblock %}
-{% block heading %}Reset progress{% endblock %}
-{% block lead %}Use this when a new child starts, or to begin the levels again. A copy of all data is saved first, so nothing is lost by mistake.{% endblock %}
+{% block heading %}Reset progress of {{ the_child().display_name }}{% endblock %}
+{% block lead %}Use this to begin the levels again. Other children are not changed. A copy of all data is saved first, so nothing is lost by mistake.{% endblock %}
 {% block content %}
   <form method="post" class="card" style="max-width: 820px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

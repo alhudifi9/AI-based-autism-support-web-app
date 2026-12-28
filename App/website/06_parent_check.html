@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Parent area | Autism Support</title>
+  <title>{{ 'Admin area' if is_admin() else 'Parent area' }} | Autism Support</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='parent.css') }}">
@@ -20,38 +20,17 @@
   </style>
 </head>
 <body>
-<!-- The parent password (first_time: the admin chooses it). Asked again, so a child cannot change settings on a tablet left logged in -->
+<!-- The lock of the parent or admin area: the person types their own login password again,
+     so a child cannot change settings on a tablet that was left logged in -->
 <form class="card box" method="post">
   <div class="logo-top">{{ ui.logo(72) }}</div>
   <h1>{{ 'Admin area' if is_admin() else 'Parent area' }}</h1>
-  {% if first_time %}<p class="sub">{{ 'المسؤول' if is_admin() else 'وليّ الأمر' }} · Choose a parent password. It keeps the child out of the settings.<br>
-    <small>At least 8 characters, with a letter and a number.</small></p>
-  {% else %}<p class="sub">{{ 'المسؤول' if is_admin() else 'وليّ الأمر' }} · Type the parent password</p>{% endif %}
+  <p class="sub">{{ 'صفحة المسؤول' if is_admin() else 'صفحة وليّ الأمر' }}<br>Type your password, <b>{{ current_user().username if current_user() }}</b></p>
   {% for message in get_flashed_messages() %}<div class="toast warn">{{ message }}</div>{% endfor %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <input type="password" name="password" autocomplete="{{ 'new-password' if first_time else 'off' }}" required autofocus aria-label="Parent password" placeholder="{{ '' if first_time else '••••••' }}">
-  {% if first_time %}<label for="again">The same password again</label>
-  <input id="again" type="password" name="password_again" autocomplete="new-password" required>{% endif %}
-  <button class="btn lg" type="submit">{{ 'Save and open' if first_time else 'Open' }} the {{ 'admin' if is_admin() else 'parent' }} area</button>
-  <a class="back" href="{{ url_for('learner.home') }}">← Back to the child's screens</a>
+  <input type="password" name="password" autocomplete="off" required autofocus aria-label="Your password" placeholder="••••••">
+  <button class="btn lg" type="submit">Open the {{ 'admin' if is_admin() else 'parent' }} area</button>
+  {% if child_count() %}<a class="back" href="{{ url_for('learner.home') }}">← Back to the child's screens</a>{% else %}<a class="back" href="{{ url_for('login.logout') }}">← Log out</a>{% endif %}
 </form>
-{% if not first_time %}
-<!-- The parent area opens by itself as soon as the right password is typed (no need to press the button) -->
-<script>
-  const form = document.querySelector("form"), field = form.querySelector('input[name="password"]');
-  let timer = null;
-  field.addEventListener("input", () => {
-    clearTimeout(timer);
-    if (field.value.trim().length < 8) return;
-    timer = setTimeout(async () => {
-      try {
-        const reply = await fetch(location.href, { method: "POST", body: new FormData(form), headers: { "X-Live-Check": "1" } })
-          .then(r => r.json());
-        if (reply.ok) location.href = reply.next;
-      } catch (error) { console.error("Could not check the password:", error); }   // the button still works
-    }, 250);
-  });
-</script>
-{% endif %}
 </body>
 </html>

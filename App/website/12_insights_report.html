@@ -24,7 +24,7 @@
 {% endblock %}
 {% block content %}
   <div class="report-head">
-    <div><h2>The last {{ report.days }} days</h2>
+    <div><h2>{{ learner.display_name }} · the last {{ report.days }} days</h2>
       <p>{{ report.usage.answers }} answers on {{ report.usage.days }} days. {{ report.patterns.taps }} picture cards tapped.</p></div>
   </div>
 

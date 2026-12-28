@@ -19,7 +19,7 @@
   @media (max-width: 900px) { .add { grid-template-columns: 1fr; } .add .picture { grid-column: auto; } }
 </style>
 {% endblock %}
-{% block heading %}Communication board{% endblock %}
+{% block heading %}Picture cards of {{ the_child().display_name }}{% endblock %}
 {% block lead %}{{ 'Add, show, hide or delete' if is_admin() else 'Show or hide' }} picture cards on the child's board. Hidden cards keep their history and are never suggested by the AI. Symbols: Tawasol (Mada, Qatar), CC BY-SA 4.0.{% endblock %}
 {% block content %}
   {% if is_admin() %}

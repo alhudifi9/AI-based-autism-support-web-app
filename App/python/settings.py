@@ -1,4 +1,4 @@
-"""Reads the settings file App/.env: the login name, the passwords and which pages are on or off.
+"""Reads the settings file App/.env: the main admin account and which pages are on or off.
 
 The file is read again on every page, so a value changed in Notepad++ works without restarting the app.
 """
@@ -7,7 +7,7 @@ from pathlib import Path
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 # Pages that can be turned off in App/.env (1 = on, 0 = off). An address also covers the pages under it:
-# "/play" turns off every game, "/parent" every parent page. The home page and the login page are always on.
+# "/play" turns off every game, "/parent" every page of the parent and admin areas. The home page and the login page are always on.
 PAGE_SWITCHES = {
     "PAGE_TALK": "/board",
     "PAGE_GAMES": "/play",
@@ -16,8 +16,7 @@ PAGE_SWITCHES = {
     "PAGE_MY_PAGE": "/my-page",
     "PAGE_REGISTER": "/register",
 }
-DEFAULTS = {"APP_USERNAME": "user", "APP_PASSWORD": "user", "PARENT_PASSWORD": ""} | {
-    name: "1" for name in PAGE_SWITCHES}
+DEFAULTS = {"APP_USERNAME": "admin", "APP_PASSWORD": "admin123"} | {name: "1" for name in PAGE_SWITCHES}
 
 # Written only when App/.env is missing (for example if it was deleted by mistake)
 DEFAULT_FILE_TEXT = "# Settings of the app. Change the text after the = sign, save, then press F5.\n" + "".join(

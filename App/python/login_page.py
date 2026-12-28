@@ -1,18 +1,21 @@
 """The login page (the first screen of the app) and the Create account page (/register).
 
-The main account is in App/.env (default user / user); every other account is in the table "users".
+Everyone logs in here with their own name and password. The main admin account is in App/.env (default admin / admin123);
+every other account is in the table "users".
 """
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from security import check_login, is_admin, is_logged_in, parent_area_is_on, register_account, register_is_on
+from security import check_login, current_user, is_admin, is_logged_in, parent_area_is_on, register_account, register_is_on
 from users import UserError
 
 bp = Blueprint("login", __name__)
 
 
 def first_page():
-    """The first page after logging in: the Users page for an admin, the child's home page for everyone else."""
-    return url_for("users.user_list") if is_admin() and parent_area_is_on() else url_for("learner.home")
+    """The first page after logging in: Users for an admin, My children for a parent, the home page for a child."""
+    if not parent_area_is_on() or current_user()["role"] == "child":
+        return url_for("learner.home")
+    return url_for("users.user_list" if is_admin() else "children.child_list")
 
 
 def safe_next_page():
@@ -39,7 +42,7 @@ def login():
 def register():
     """Create account: email, name and password. The new account waits until an admin approves it."""
     if is_logged_in():
-        return redirect(url_for("learner.home"))
+        return redirect(first_page())
     form = request.form
     if request.method == "POST":
         try:
@@ -54,5 +57,5 @@ def register():
 
 @bp.route("/logout")
 def logout():
-    session.clear()                                   # also closes the parent area
+    session.clear()                                   # also closes the parent or admin area
     return redirect(url_for("login.login"))

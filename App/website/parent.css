@@ -9,7 +9,7 @@ body.parent { background: #f4f5fa; }
 .side a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
 .side a.on { background: rgba(255, 255, 255, .13); color: #fff; box-shadow: inset 3px 0 0 var(--sky); }
 .admin .side { background: linear-gradient(180deg, #35246e, #46328f); }   /* the admin area has its own color */
-.side .only { margin: 14px 12px 4px; font-size: 12px; font-weight: 800; color: #d9d0ff; }
+.side .only { overflow-wrap: anywhere; margin: 14px 12px 4px; font-size: 12px; font-weight: 800; color: #d9d0ff; }
 .side .count { margin-inline-start: auto; background: var(--amber-soft); color: var(--amber-ink); border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 800; }
 .side .sep { height: 1px; background: rgba(255, 255, 255, .1); margin: 10px 6px; }
 .side .who { margin-top: auto; display: flex; gap: 10px; align-items: center; font-size: 12px; background: rgba(255, 255, 255, .07);

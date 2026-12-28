@@ -1,10 +1,11 @@
 {% extends '00_parent_layout.html' %}
 {# ===== USERS PAGE (admin only): the table "users" - approve, add, change, delete accounts. Code: App/python/user_pages.py ===== #}
 {% import 'icons.html' as ui %}
+{% macro child_options(chosen) %}<option value="">None</option>{% for child in children %}<option value="{{ child.learner_id }}" {{ 'selected' if child.learner_id == chosen }}>{{ child.display_name }}</option>{% endfor %}{% endmacro %}
 {% block title %}Users{% endblock %}
 {% block style %}
 <style>
-  .add { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 18px; }
+  .add { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 18px; }
   .add label.title { margin: 0 0 6px; }
   .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
   .levels div { background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; color: var(--soft); }
@@ -32,11 +33,12 @@
     <h3>Waiting for approval ({{ waiting|length }})</h3>
     {% if waiting %}
     <table class="tbl">
-      <tr><th>Name</th><th>Email</th><th>Registered</th><th>Level</th><th></th></tr>
+      <tr><th>Name</th><th>Email</th><th>Registered</th><th>Level</th><th>Child (level Child)</th><th></th></tr>
       {% for account in waiting %}
         <tr><td><b>{{ account.username }}</b></td><td>{{ account.email or '-' }}</td><td class="when">{{ account.created_at[:16] }}</td>
           <td><select name="role" form="a{{ account.user_id }}" aria-label="Level of {{ account.username }}">
             {% for key in approved_roles %}<option value="{{ key }}" {{ 'selected' if key == account.role }}>{{ roles[key] }}</option>{% endfor %}</select></td>
+          <td><select name="learner_id" form="a{{ account.user_id }}" aria-label="Child of {{ account.username }}">{{ child_options(none) }}</select></td>
           <td><form method="post" action="{{ url_for('users.approve', user_id=account.user_id) }}" id="a{{ account.user_id }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm go" type="submit">Approve</button></form>
             <form method="post" action="{{ url_for('users.delete', user_id=account.user_id) }}">
@@ -48,9 +50,9 @@
   </div>
 
   <div class="levels">
-    <div><b>Admin</b>Everything. Only the admin manages users, adds or deletes cards, resets progress, exports data and retrains the AI</div>
-    <div><b>Parent</b>The child's screens, the reports, the child settings, and showing or hiding cards</div>
-    <div><b>Child</b>The child's screens only (Home, Talk, Games)</div>
+    <div><b>Admin</b>Everything. Only the admin manages users and every child, adds or deletes cards, resets progress, exports data and retrains the AI</div>
+    <div><b>Parent</b>Not an admin. One or more children of their own: add a child, open the child's screens, see reports, change settings, show or hide cards</div>
+    <div><b>Child</b>The screens of one child only (Home, Talk, Games)</div>
   </div>
 
   <!-- ADD: a new row in the table users -->
@@ -60,6 +62,8 @@
     <div><label class="title" for="password">Password</label><input id="password" type="password" name="password" required autocomplete="new-password"></div>
     <div><label class="title" for="role">Level</label>
       <select id="role" name="role">{% for key, name in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == 'child' }}>{{ name }}</option>{% endfor %}</select></div>
+    <div><label class="title" for="learner_id">Child (level Child)</label>
+      <select id="learner_id" name="learner_id">{{ child_options(none) }}</select></div>
     <button class="btn go" type="submit">{{ ui.icon('plus', 18) }} Add user</button>
   </form>
 
@@ -71,17 +75,19 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
     {% endfor %}
     <table class="tbl">
-      <tr><th>Name</th><th>Email</th><th>Level</th><th>Can log in</th><th>New password</th><th>Last login</th><th></th></tr>
+      <tr><th>Name</th><th>Email</th><th>Level</th><th>Child</th><th>Can log in</th><th>New password</th><th>Last login</th><th></th></tr>
       {% for account in accounts %}
         <tr class="{{ '' if account.is_active else 'off' }}">
           <td><b>{{ account.username }}</b>{% if account.is_main %}<br><small class="muted">main account (App/.env)</small>{% elif account.user_id == me %}<br><small class="muted">you</small>{% endif %}</td>
           <td>{{ account.email or '-' }}</td>
           {% if account.is_main %}
-            <td><span class="role admin">Admin</span></td><td>Yes</td><td class="muted">change it in App/.env</td>
+            <td><span class="role admin">Admin</span></td><td>All</td><td>Yes</td><td class="muted">change it in App/.env</td>
             <td class="when">{{ (account.last_login or 'never')[:16] }}</td><td></td>
           {% else %}
             <td><select name="role" form="f{{ account.user_id }}" aria-label="Level of {{ account.username }}">
               {% for key, name in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == account.role }}>{{ name }}</option>{% endfor %}</select></td>
+            <td>{% if account.role == 'child' %}<select name="learner_id" form="f{{ account.user_id }}" aria-label="Child of {{ account.username }}">{{ child_options(account.learner_id) }}</select>
+              {% elif account.role == 'admin' %}All{% else %}{{ children|selectattr('parent_id', 'equalto', account.user_id)|map(attribute='display_name')|join(', ') or '-' }}{% endif %}</td>
             <td><select name="is_active" form="f{{ account.user_id }}" aria-label="Can {{ account.username }} log in">
               <option value="1" {{ 'selected' if account.is_active }}>Yes</option><option value="0" {{ 'selected' if not account.is_active }}>No</option></select></td>
             <td><input type="password" name="new_password" form="f{{ account.user_id }}" placeholder="keep the same" autocomplete="new-password" aria-label="New password for {{ account.username }}"></td>

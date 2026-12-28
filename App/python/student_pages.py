@@ -6,7 +6,7 @@ Open http://127.0.0.1:5000/my-page after logging in as the admin (@admin_require
 To add a new page, copy the 7 lines of "PAGE 1" below, then change:
   1. the address        "/my-page"         ->  "/my-second-page"
   2. the function name   my_page            ->  my_second_page   (every page needs a different name)
-  3. the HTML file       "16_my_page.html"  ->  "19_my_second_page.html"  (make it in App/website/)
+  3. the HTML file       "16_my_page.html"  ->  "20_my_second_page.html"  (make it in App/website/)
 Save, close the black window and start Start_App.bat again (Python files are read only when the app starts).
 """
 from flask import Blueprint, render_template

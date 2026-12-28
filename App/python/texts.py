@@ -2,13 +2,13 @@
 from flask import request, session
 
 TEXT = {
-    "hello": ("Hello!", "مرحباً!"),          # no name: anyone can use the application
+    "hello": ("Hello, {name}!", "مرحباً {name}!"),     # the nickname of the chosen child
     "talk": ("Talk", "تحدَّث"), "talk_sub": ("Picture cards", "بطاقات الصور"),
     "play": ("Play", "العب"), "play_sub": ("Learning games", "ألعاب تعليمية"),
     "picked": ("✨ Picked for you", "✨ اخترناه لك"),
     "picked_sub": ("A good next step, not too easy and not too hard", "خطوة مناسبة، ليست سهلة جداً ولا صعبة جداً"),
     "start": ("▶ Start", "▶ ابدأ"), "stars_today": ("{n} stars today. Well done!", "{n} نجوم اليوم. أحسنت!"),
-    "parent_link": ("🔒 Parent", "🔒 وليّ الأمر"), "admin_link": ("🛡️ Admin", "🛡️ المسؤول"),
+    "parent_link": ("🔒 Parent area", "🔒 صفحة وليّ الأمر"), "admin_link": ("🛡️ Admin area", "🛡️ صفحة المسؤول"),
     "continue": ("▶ Continue", "▶ تابِع"), "continue_where": ("Continue where you stopped", "تابِع من حيث توقفت"),
     "nav_home": ("Home", "الرئيسية"), "nav_talk": ("Talk", "تحدَّث"), "nav_games": ("Games", "الألعاب"),
     "next_level": ("Next level", "المستوى التالي"), "top_level": ("Top level!", "أعلى مستوى!"),

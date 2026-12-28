@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{# ===== LAYOUT OF EVERY PARENT PAGE: sidebar, page header, messages =====
+{# ===== LAYOUT OF EVERY PAGE IN THE PARENT AREA AND THE ADMIN AREA: sidebar, page header, messages =====
    An admin sees another color, "Admin area" and the "Admin only" links. Hiding a link is not the protection:
    the server refuses the page itself (@admin_required in App/python/security.py). #}
 {% import 'icons.html' as ui %}
@@ -18,19 +18,22 @@
 <div class="p-layout">
   <nav class="side" aria-label="{{ 'Admin area' if is_admin() else 'Parent area' }}">
     <div class="brand">{{ ui.logo(40) }}<span>Autism Support<small>{{ 'Admin area' if is_admin() else 'Parent area' }}</small></span></div>
+    <a class="{{ 'on' if request.endpoint == 'children.child_list' }}" href="{{ url_for('children.child_list') }}">{{ ui.icon('users') }} {{ 'Children' if is_admin() else 'My children' }}</a>
+    {% if the_child() %}
+    <div class="only">{{ the_child().display_name }}</div>
     {% for endpoint, label, icon_name in [('parent.dashboard', 'Overview', 'home'), ('parent.insights_report', 'Weekly report', 'report'),
                                           ('parent.profile', 'Child settings', 'user'), ('parent.board_settings', 'Picture cards', 'grid'),
                                           ('parent.data', 'How the AI works', 'brain')] %}
       <a class="{{ 'on' if request.endpoint == endpoint }}" href="{{ url_for(endpoint) }}">{{ ui.icon(icon_name) }} {{ label }}</a>
     {% endfor %}
+    <a href="{{ url_for('learner.home') }}">{{ ui.icon('screen') }} Open child's screens</a>
+    {% endif %}
     {% if is_admin() %}
       <div class="only">Admin only</div>
       <a class="{{ 'on' if request.endpoint == 'users.user_list' }}" href="{{ url_for('users.user_list') }}">{{ ui.icon('users') }} Users{% if waiting_count() %}<span class="count">{{ waiting_count() }} waiting</span>{% endif %}</a>
       <a class="{{ 'on' if request.endpoint == 'parent.reset' }}" href="{{ url_for('parent.reset') }}">{{ ui.icon('refresh') }} Reset progress</a>
     {% endif %}
     <div class="sep"></div>
-    <a href="{{ url_for('learner.home') }}">{{ ui.icon('screen') }} Child screens</a>
-    <a href="{{ url_for('parent.close') }}">{{ ui.icon('lock') }} Close {{ 'admin' if is_admin() else 'parent' }} area</a>
     {% if current_user() %}<a href="{{ url_for('login.logout') }}">{{ ui.icon('user') }} Log out ({{ current_user().username }} · {{ current_user().role|capitalize }})</a>{% endif %}
     <div class="who">{{ ui.icon('shield', 22) }}<span>All data and the AI stay on this computer. Nothing is sent online.<br><a href="{{ url_for('learner.credits') }}" style="text-decoration: underline">Picture credits</a></span></div>
   </nav>

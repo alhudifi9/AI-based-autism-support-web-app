@@ -1,14 +1,15 @@
-"""Login, user levels, parent area check and form protection (report Section 4.10).
+"""Login, user levels, the lock of the parent and admin areas, and form protection (report Section 4.10).
 
   - The login page checks the name and password against the table "users" (python/users.py). The main admin
-    account is the one in App/.env (APP_USERNAME / APP_PASSWORD, default user / user).
+    account is the one in App/.env (APP_USERNAME / APP_PASSWORD, default admin / admin123).
   - A new account from the Create account page cannot log in until an admin approves it on the Users page.
   - The level of the account decides what it can open: a child account sees only the child's screens, a parent
-    account also the parent area, and only an admin account opens the pages marked with @admin_required
-    (users, adding and deleting cards, reset, export, retraining and the practice page with the tables).
-  - The parent area asks a second password, so a child does not change settings on a tablet that a parent left
-    logged in. There is no default: the admin chooses a strong one the first time, and only its hash is saved.
-    PARENT_PASSWORD in App/.env is for a forgotten password: a strong value there is used instead.
+    account also the parent area with their own children (python/children.py), and only an admin account opens the
+    pages marked with @admin_required (users, giving a child to a parent, deleting a child, adding and deleting
+    cards, reset, export, retraining and the practice page with the tables). A parent is not an admin.
+  - Logging in opens the area of the account (parent area or admin area). It locks when the child's screens open and
+    after 30 minutes, so a child cannot change settings on a tablet that a parent left logged in. To open it again,
+    the person types their own login password. There is no shared password, so nobody needs the admin's password.
   - After 5 wrong passwords for one name, that device waits one minute.
   - A page whose PAGE_... switch is 0 in App/.env is turned off.
 No page of the website can change the code or App/.env: that needs the project folder on this computer.
@@ -19,13 +20,12 @@ import time
 from functools import wraps
 
 from flask import abort, current_app, g, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash
 
 import users
 from database import get_db
 from settings import pages_turned_off, read_settings
 
-PARENT_TIMEOUT_MIN = 30          # the parent area closes after 30 minutes without activity
+PARENT_TIMEOUT_MIN = 30          # the area locks after 30 minutes without activity
 OPEN_WITHOUT_LOGIN = ("login.login", "login.register", "static")   # these open before logging in
 PARENT_PAGES = "/parent"         # child accounts cannot open these addresses
 MAX_WRONG_LOGINS = 5             # wrong passwords for one name on one device ...
@@ -39,11 +39,6 @@ def setting(name):
     return read_settings(current_app.config["ENV_FILE"])[name]
 
 
-def same_text(typed, expected):
-    """Compares two texts in constant time (bytes, so Arabic letters also work)."""
-    return secrets.compare_digest(typed.encode("utf-8"), expected.encode("utf-8"))
-
-
 def calm_page(code, message):
     return render_template("11_error_page.html", code=code, lang="en", message=message), code
 
@@ -53,18 +48,25 @@ def check_login(username: str, password: str) -> None:
     """Log in, or raise users.UserError with a message. The name ignores capitals; the password must match exactly."""
     db = get_db()
     users.sync_main_account(db, setting("APP_USERNAME"), setting("APP_PASSWORD"))   # App/.env may have changed
+    user = users.find_by_name(db, username)
+    if not password_is_right(user, username, password):
+        raise users.UserError("The name or the password is not right. Try again.")
+    if not user["is_approved"]:                        # said only after the right password
+        raise users.UserError("Your account is waiting for the admin to approve it.")
+    open_session(user)
+
+
+def password_is_right(user, username: str, password: str) -> bool:
+    """Check one password. After 5 wrong ones for a name, this device waits one minute (raises users.UserError)."""
     with LOGIN_LOCK:
         wrong = wrong_logins(username)
         if len(wrong) >= MAX_WRONG_LOGINS:
             raise users.UserError("Too many wrong passwords. Wait one minute and try again.")
         wrong.append(time.time())                      # counted before the check, removed after a right password
-    user = users.find_by_name(db, username)
-    if not users.password_matches(user, password.strip()):
-        raise users.UserError("The name or the password is not right. Try again.")
-    wrong.clear()
-    if not user["is_approved"]:                        # said only after the right password
-        raise users.UserError("Your account is waiting for the admin to approve it.")
-    open_session(user)
+    is_right = users.password_matches(user, password.strip())
+    if is_right:
+        wrong.clear()
+    return is_right
 
 
 def wrong_logins(username: str) -> list:
@@ -81,6 +83,8 @@ def open_session(user) -> None:
     session["user_id"] = user["user_id"]
     session["stamp"] = users.password_stamp(user)      # ties the session to this account and this password
     g.pop("user", None)                                # current_user() reads the new account
+    if user["role"] != "child":
+        open_parent_area()                             # the password was typed just now
     users.record_login(get_db(), user["user_id"])
 
 
@@ -139,7 +143,7 @@ def check_user_level():
     user = current_user()
     is_parent_page = request.path == PARENT_PAGES or request.path.startswith(PARENT_PAGES + "/")
     if user is not None and user["role"] == "child" and is_parent_page:
-        return calm_page(403, "This page is for parents.")
+        return calm_page(403, "This page is for parents and the admin.")
     return None
 
 
@@ -169,9 +173,6 @@ def block_page_sources():
     return None
 
 
-# ===== PARENT AREA =====
-
-
 # ===== FORM PROTECTION =====
 def csrf_token():
     """A secret number placed in every form; a form without it is refused (stops fake forms from other sites)."""
@@ -189,22 +190,14 @@ def check_csrf():
         abort(400)
 
 
-def check_parent_password(typed: str) -> bool:
-    """Spaces around the password do not matter; capital letters do."""
-    typed, from_env = typed.strip(), setting("PARENT_PASSWORD")
-    if users.is_strong(from_env):
-        is_right = same_text(typed, from_env)
-    else:
-        saved = users.parent_password_hash(get_db())
-        is_right = bool(saved) and check_password_hash(saved, typed)
-    if is_right:
-        open_parent_area()
-    return is_right
-
-
-def parent_password_is_set() -> bool:
-    """A weak PARENT_PASSWORD in App/.env (for example an old "admin") does not count."""
-    return users.is_strong(setting("PARENT_PASSWORD")) or bool(users.parent_password_hash(get_db()))
+# ===== PARENT AREA AND ADMIN AREA (the same pages; the level decides what each account can do in them) =====
+def unlock_area(password: str) -> bool:
+    """Open the area again with the password of the account that is logged in."""
+    user = current_user()
+    if user is None or not password_is_right(user, user["username"], password):
+        return False
+    open_parent_area()
+    return True
 
 
 def open_parent_area() -> None:
@@ -221,7 +214,7 @@ def parent_is_in():
 
 
 def parent_required(view):
-    """Page decorator: parent pages first ask the parent password."""
+    """Page decorator: a page of the parent or admin area. When the area is locked, it first asks the password."""
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not parent_is_in():

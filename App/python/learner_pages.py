@@ -1,4 +1,6 @@
-"""Learner pages: home, communication board, games and the answer API (no login needed)."""
+"""Learner pages: home, communication board, games and the answer API.
+
+They show the child that is chosen on the children page (python/children.py)."""
 import csv
 import time
 from datetime import date, datetime
@@ -10,7 +12,9 @@ import ai_board
 import ai_model
 import ai_scoring
 import games
+from children import the_learner
 from database import AUDIO_DIR, SYMBOLS_DIR, get_db, load_cards
+from security import close_parent_area
 from texts import current_lang, t
 
 bp = Blueprint("learner", __name__)
@@ -19,8 +23,11 @@ PATH_REASONS = ("level_up", "same", "easier")   # decisions taken inside a game 
 GAME_ORDER = ("matching", "odd_one_out", "listen", "memory")
 
 
-def the_learner():
-    return get_db().execute("SELECT * FROM learner ORDER BY learner_id LIMIT 1").fetchone()
+@bp.before_request
+def lock_the_area():
+    """The tablet is now with the child: the parent (or admin) area asks for the password again."""
+    if request.endpoint in ("learner.home", "learner.board", "learner.play"):
+        close_parent_area()
 
 
 @bp.app_context_processor

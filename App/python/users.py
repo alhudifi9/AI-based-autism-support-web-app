@@ -1,14 +1,16 @@
 """User accounts and their levels (roles), stored in the database table "users".
 
 Three levels:
-  admin   everything, and the only one who manages accounts, adds or deletes cards, resets, exports and retrains
-  parent  the child's screens, the reports, the child settings, and showing or hiding cards
-  child   the child's screens only (Home, Talk, Games)
+  admin   everything, and the only one who manages accounts, gives a child to a parent, deletes a child, adds or
+          deletes cards, resets, exports and retrains
+  parent  not an admin: only their own children (one or more) - add a child, the child's screens, the reports,
+          the child settings, and showing or hiding cards
+  child   the child's screens only (Home, Talk, Games), for the one child in users.learner_id
 
 An account made on the Create account page waits (is_approved = 0) until an admin approves it on the Users page.
 
 Passwords are never stored as text, only as a salted hash (werkzeug.security), so DBeaver shows no password.
-The main account is the one in App/.env (APP_USERNAME / APP_PASSWORD): it is always an active admin and follows that
+The main admin account is the one in App/.env (APP_USERNAME / APP_PASSWORD, default admin / admin123): it is always an active admin and follows that
 file, so a forgotten password can always be reset there.
 """
 import re
@@ -19,7 +21,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 ROLES = {"admin": "Admin", "parent": "Parent", "child": "Child"}
 NAME_PATTERN = re.compile(r"^[\w.-]{3,30}$")      # letters (also Arabic), digits, _ . - and 3 to 30 of them
 MIN_PASSWORD_LENGTH = 4                           # enough for a child account, which opens only the child's screens
-MIN_STRONG_LENGTH = 8                             # adult accounts and the parent password need a strong one
+MIN_STRONG_LENGTH = 8                             # adult accounts need a strong one
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")   # name@example.com
 REGISTERED_ROLE = "parent"                        # the level of an account made on the Create account page
 APPROVED_ROLES = ("parent", "child")              # the levels an admin can choose when approving an account
@@ -42,6 +44,10 @@ def find_by_id(db: sqlite3.Connection, user_id: int):
 
 def list_users(db: sqlite3.Connection):
     return db.execute("SELECT * FROM users WHERE is_approved = 1 ORDER BY is_main DESC, role, username").fetchall()
+
+
+def list_parents(db: sqlite3.Connection):
+    return db.execute("SELECT user_id, username FROM users WHERE role = 'parent' AND is_approved = 1 ORDER BY username").fetchall()
 
 
 def list_waiting(db: sqlite3.Connection):
@@ -133,31 +139,16 @@ def register(db: sqlite3.Connection, email: str, username: str, password: str, p
     return user_id
 
 
-# ===== PARENT PASSWORD (chosen by the admin, saved as a hash in the table learner) =====
-def parent_password_hash(db: sqlite3.Connection) -> str:
-    row = db.execute("SELECT parent_password_hash FROM learner ORDER BY learner_id LIMIT 1").fetchone()
-    return row[0] if row else ""
-
-
-def save_parent_password(db: sqlite3.Connection, password: str, password_again: str) -> None:
-    password = password.strip()
-    if not is_strong(password):
-        raise UserError(f"The password needs at least {MIN_STRONG_LENGTH} characters, with a letter and a number.")
-    if password != password_again.strip():
-        raise UserError("The two passwords are not the same.")
-    db.execute("UPDATE learner SET parent_password_hash = ?", (generate_password_hash(password),))
-    db.commit()
-
-
-def add_user(db: sqlite3.Connection, username: str, password: str, role: str) -> None:
+def add_user(db: sqlite3.Connection, username: str, password: str, role: str) -> int:
     username = username.strip()
     check_values(username, password, role)
     try:
-        db.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
-                   (username, generate_password_hash(password), role))
+        user_id = db.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                             (username, generate_password_hash(password), role)).lastrowid
     except sqlite3.IntegrityError as error:                    # the name is UNIQUE in the table
         raise UserError(f"The name \"{username}\" is already used.") from error
     db.commit()
+    return user_id
 
 
 def approve_user(db: sqlite3.Connection, user_id: int, role: str) -> str:
@@ -174,6 +165,14 @@ def approve_user(db: sqlite3.Connection, user_id: int, role: str) -> str:
     return user["username"]
 
 
+def link_child(db: sqlite3.Connection, user_id: int, learner_id: int | None) -> None:
+    """Choose which child a child-level account opens. None = no child yet."""
+    if learner_id is not None and db.execute("SELECT 1 FROM learner WHERE learner_id = ?", (learner_id,)).fetchone() is None:
+        raise UserError("Choose a child that exists.")
+    db.execute("UPDATE users SET learner_id = CASE WHEN role = 'child' THEN ? END WHERE user_id = ?", (learner_id, user_id))
+    db.commit()
+
+
 def change_user(db: sqlite3.Connection, user_id: int, role: str, is_active: bool, new_password: str,
                 acting_user_id: int) -> None:
     """Change the level, turn the account on or off, and (when typed) set a new password."""
@@ -186,6 +185,8 @@ def change_user(db: sqlite3.Connection, user_id: int, role: str, is_active: bool
     if user_id == acting_user_id and (role != "admin" or not is_active):
         raise UserError("You cannot remove your own admin level or turn off your own account.")
     db.execute("UPDATE users SET role = ?, is_active = ? WHERE user_id = ?", (role, int(is_active), user_id))
+    if role != "parent":                                       # no longer a parent: the admin gives the children to another one
+        db.execute("UPDATE learner SET parent_id = NULL WHERE parent_id = ?", (user_id,))
     if new_password:
         db.execute("UPDATE users SET password_hash = ? WHERE user_id = ?", (generate_password_hash(new_password), user_id))
     db.commit()

@@ -2,21 +2,21 @@
 -- AI-Based Autism Support Web Application: database tables (SQLite)
 --
 -- These are the 10 tables of the database App/instance/autism_app.db.
--- Copied exactly from App/python/database.py (the SCHEMA text, lines 21-120). The app runs that SQL each
+-- Copied exactly from App/python/database.py (the SCHEMA text, lines 20-123). The app runs that SQL each
 -- time it starts, so the database is created automatically.
 --
 -- To see the tables: open DB Browser for SQLite -> New Database -> Execute SQL -> paste this file -> Execute.
 -- =====================================================================================================
 
--- 1. learner: the child's profile and settings
+-- 1. learner: each child's profile and settings, and the parent account
 CREATE TABLE IF NOT EXISTS learner (
     learner_id INTEGER PRIMARY KEY,
-    display_name TEXT NOT NULL,
+    display_name TEXT NOT NULL,                        -- a nickname, never the full name
+    parent_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,      -- the parent; one parent can have many children
     language TEXT NOT NULL DEFAULT 'en',
     preferred_activities TEXT NOT NULL DEFAULT '',     -- skills, separated by commas
     calm_mode INTEGER NOT NULL DEFAULT 0,              -- 1 = no animations, softer colors (set by the parent)
     picture_style TEXT NOT NULL DEFAULT 'symbols',     -- talk board pictures: symbols or photos (set by the parent)
-    parent_password_hash TEXT NOT NULL DEFAULT '',     -- the parent password as a hash; empty = not chosen yet
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
 
 -- 2. board_cards: picture cards on the communication board
@@ -115,8 +115,9 @@ CREATE TABLE IF NOT EXISTS users (                     -- who can log in, and at
     password_hash TEXT NOT NULL,                       -- never the password itself
     role TEXT NOT NULL CHECK (role IN ('admin', 'parent', 'child')),
     is_active INTEGER NOT NULL DEFAULT 1,              -- 0 = this account cannot log in
+    is_approved INTEGER NOT NULL DEFAULT 1,            -- 0 = registered, waiting for the admin's approval
     is_main INTEGER NOT NULL DEFAULT 0,                -- 1 = the admin account written in App/.env
-    is_approved INTEGER NOT NULL DEFAULT 1,            -- 0 = registered, waiting for the admin; it cannot log in yet
+    learner_id INTEGER REFERENCES learner(learner_id) ON DELETE SET NULL,   -- child accounts: the child they open
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     last_login TEXT);
 

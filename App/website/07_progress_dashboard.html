@@ -30,7 +30,7 @@
   .word img { width: 56px; height: 56px; object-fit: contain; }
 </style>
 {% endblock %}
-{% block heading %}How is your child doing?{% endblock %}
+{% block heading %}How is {{ learner.display_name }} doing?{% endblock %}
 {% block lead %}A short summary of the last 7 days.{% endblock %}
 {% block content %}
   <div class="verdict {{ headline.mood }}">

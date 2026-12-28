@@ -2,7 +2,7 @@
 
 Start with:   python app.py        (or double-click Start_App.bat on Windows)
 Then open:    http://127.0.0.1:5000 on this computer, or the Wi-Fi address shown, on a tablet or phone.
-Log in with:  the name and password in App/.env (default: user / user).
+Log in with:  the admin name and password in App/.env (default: admin / admin123).
 """
 import logging
 import secrets
@@ -18,6 +18,7 @@ from flask import Flask, render_template
 
 # All Python files of the application are in the python/ folder.
 sys.path.insert(0, str(Path(__file__).resolve().parent / "python"))
+import child_pages  # noqa: E402
 import database  # noqa: E402
 import games  # noqa: E402
 import learner_pages  # noqa: E402
@@ -28,6 +29,7 @@ import settings  # noqa: E402
 import student_pages  # noqa: E402
 import user_pages  # noqa: E402
 import users  # noqa: E402
+from children import my_children, the_learner  # noqa: E402
 from security import (block_page_sources, block_pages_turned_off, check_csrf, check_user_level, csrf_token,  # noqa: E402
                       current_user, is_admin, require_login)
 
@@ -53,7 +55,7 @@ def create_app(test_settings=None):
         CSRF_ENABLED=True,
         TEMPLATES_AUTO_RELOAD=True,              # a saved HTML page shows after F5, with no restart
         LOGIN_REQUIRED=True,                     # the login page opens first (accounts in the table users)
-        ENV_FILE=str(settings.ENV_FILE),         # the settings file: login name, login password, parent password
+        ENV_FILE=str(settings.ENV_FILE),         # the settings file: main admin account and page switches
         SESSION_COOKIE_HTTPONLY=True,            # the session cookie is hidden from JavaScript
         SESSION_COOKIE_SAMESITE="Lax",           # and is not sent from other websites
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
@@ -67,15 +69,18 @@ def create_app(test_settings=None):
     app.before_request(block_page_sources)       # the HTML files are never sent as source code
     app.before_request(require_login)
     app.before_request(check_user_level)         # a child account cannot open the parent area
-    app.before_request(block_pages_turned_off)     # pages switched off in App/.env
+    app.before_request(block_pages_turned_off)   # pages switched off in App/.env
+    app.before_request(child_pages.need_a_child)   # an account without a child adds one first
     app.register_blueprint(login_page.bp)
     app.register_blueprint(learner_pages.bp)
     app.register_blueprint(parent_pages.bp)
+    app.register_blueprint(child_pages.bp)      # My children (parent) / Children (admin)
     app.register_blueprint(user_pages.bp)       # the Users page (admin only)
     app.register_blueprint(student_pages.bp)    # practice pages for students (App/python/student_pages.py)
     app.jinja_env.globals.update(csrf_token=csrf_token, t=texts.t, picture=games.picture, levels_of=games.levels_of, pick=texts.pick, SKILL_TITLES=texts.SKILL_TITLES,
                                  SKILL_NAMES=texts.SKILL_NAMES, CATEGORY_NAMES=texts.CATEGORY_NAMES,
                                  digits=texts.arabic_digits, current_user=current_user, is_admin=is_admin,
+                                 the_child=the_learner, child_count=lambda: len(my_children()),
                                  waiting_count=lambda: len(users.list_waiting(database.get_db())))
 
     @app.errorhandler(404)

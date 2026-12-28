@@ -1,6 +1,6 @@
-"""Parent pages: the parent password, progress dashboard, AI insights report, child profile, board cards, AI model.
+"""Parent and admin area: the password check, progress dashboard, AI insights report, child profile, board cards, AI model.
 
-A parent account can look at the reports, change the child settings and show or hide cards. The routes marked with
+A parent account can look at the reports, change the settings and show or hide cards, for their own children only. The routes marked with
 @admin_required (reset, add and delete cards, export, retrain) work only for an admin account.
 """
 import csv
@@ -14,10 +14,9 @@ import ai_model
 import ai_scoring
 import games
 import users
+from children import check_name, the_learner
 from database import BASE_DIR, DATASET_DIR, SYMBOLS_DIR, get_db, reset_progress
-from learner_pages import the_learner
-from security import (admin_required, calm_page, check_parent_password, close_parent_area, is_admin, open_parent_area,
-                      parent_is_in, parent_password_is_set, parent_required)
+from security import admin_required, close_parent_area, is_admin, parent_is_in, parent_required, unlock_area
 from texts import CATEGORY_NAMES, SKILL_TITLES, current_lang
 
 bp = Blueprint("parent", __name__, url_prefix="/parent")
@@ -35,32 +34,21 @@ def active_model_row(db):
     return db.execute("SELECT * FROM model_versions WHERE is_active = 1 ORDER BY model_id DESC LIMIT 1").fetchone()
 
 
-# ===== PARENT PASSWORD (asked again inside the app, so a child cannot change settings by accident) =====
+# ===== THE LOCK (asks the person's own password again, so a child cannot change settings by accident) =====
 @bp.route("", methods=["GET", "POST"])
 def check():
     next_page = request.args.get("next", "")
-    target = next_page if next_page.startswith("/parent/") else url_for("parent.dashboard")
+    target = next_page if next_page.startswith("/parent/") else url_for("users.user_list" if is_admin() else "children.child_list")
     if parent_is_in():
         return redirect(target)
-    if not parent_password_is_set():                          # the first time: the admin chooses the password
-        if not is_admin():
-            return calm_page(403, "The admin has not chosen the parent password yet.")
-        if request.method == "POST":
-            try:
-                users.save_parent_password(get_db(), request.form.get("password", ""), request.form.get("password_again", ""))
-                open_parent_area()
-                return redirect(target)
-            except users.UserError as problem:
-                flash(str(problem))
-        return render_template("06_parent_check.html", lang=current_lang(), first_time=True)
     if request.method == "POST":
-        is_right = check_parent_password(request.form.get("password", ""))
-        if request.headers.get("X-Live-Check") == "1":   # checked while typing: opens as soon as it is right
-            return jsonify(ok=is_right, next=target if is_right else "")
-        if is_right:
-            return redirect(target)
-        flash("That is not the parent password. Try again.")
-    return render_template("06_parent_check.html", lang=current_lang(), first_time=False)
+        try:
+            if unlock_area(request.form.get("password", "")):
+                return redirect(target)
+            flash("That is not your password. Try again.")
+        except users.UserError as problem:                    # 5 wrong passwords: wait one minute
+            flash(str(problem))
+    return render_template("06_parent_check.html", lang=current_lang())
 
 
 @bp.route("/close")
@@ -91,8 +79,6 @@ def dashboard():
                            skills=skills, insights=summary, week=week, top_cards=top_cards,
                            headline=ai_insights.headline(week),
                            trend={t["skill"]: t["change"] for t in week["trends"]})
-
-
 
 
 # ===== AI INSIGHTS REPORT (printable) =====
@@ -127,7 +113,7 @@ def reset():
     return render_template("14_reset_progress.html", lang=current_lang(), answers=counts[0], taps=counts[1])
 
 
-# ===== CHILD PROFILE =====
+# ===== CHILD SETTINGS =====
 @bp.route("/profile", methods=["GET", "POST"])
 @parent_required
 def profile():
@@ -136,11 +122,16 @@ def profile():
         language = "ar" if request.form.get("language") == "ar" else "en"
         skills = ",".join(s for s in request.form.getlist("skills") if s in SKILL_TITLES)
         calm = 1 if request.form.get("calm_mode") == "1" else 0
+        try:
+            name = check_name(request.form.get("display_name", learner["display_name"]))
+        except users.UserError as problem:
+            flash(f"The settings were not saved: {problem}")
+            return redirect(url_for("parent.profile"))
         style = "photos" if request.form.get("picture_style") == "photos" else "symbols"
-        db.execute("UPDATE learner SET language = ?, preferred_activities = ?, calm_mode = ?, picture_style = ? "
-                   "WHERE learner_id = ?", (language, skills, calm, style, learner["learner_id"]))
+        db.execute("UPDATE learner SET display_name = ?, language = ?, preferred_activities = ?, calm_mode = ?, "
+                   "picture_style = ? WHERE learner_id = ?", (name, language, skills, calm, style, learner["learner_id"]))
         db.commit()
-        flash("The child profile was saved.")
+        flash("The child settings were saved.")
         return redirect(url_for("parent.profile"))
     return render_template("08_learner_profile.html", lang=current_lang(), learner=learner,
                            chosen=learner["preferred_activities"].split(","))
