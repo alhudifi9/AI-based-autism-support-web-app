@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS users (                     -- who can log in, and at
     password_hash TEXT NOT NULL,                       -- never the password itself
     role TEXT NOT NULL CHECK (role IN ('admin', 'parent', 'child')),
     is_active INTEGER NOT NULL DEFAULT 1,              -- 0 = this account cannot log in
+    is_approved INTEGER NOT NULL DEFAULT 1,            -- 0 = registered, waiting for the admin's approval
     is_main INTEGER NOT NULL DEFAULT 0,                -- 1 = the admin account written in App/.env
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     last_login TEXT);
@@ -122,7 +123,8 @@ CREATE TABLE IF NOT EXISTS users (                     -- who can log in, and at
 # Columns added after the first version: an older database file gets them on the next start
 NEW_COLUMNS = {"learner": [("calm_mode", "INTEGER NOT NULL DEFAULT 0"), ("picture_style", "TEXT NOT NULL DEFAULT 'symbols'"),
                            ("parent_password_hash", "TEXT NOT NULL DEFAULT ''")],
-               "recommendations": [("elo_p", "REAL")], "users": [("email", "TEXT COLLATE NOCASE")]}
+               "recommendations": [("elo_p", "REAL")], 
+               "users": [("email", "TEXT COLLATE NOCASE"), ("is_approved", "INTEGER NOT NULL DEFAULT 1")]}
 
 # ===== DEMO DATA =====
 # The communication board uses real AAC picture symbols (Tawasol, CC BY-SA 4.0), listed in data/Tawasol_Symbols/symbols.csv

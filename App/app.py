@@ -27,7 +27,9 @@ import texts  # noqa: E402
 import settings  # noqa: E402
 import student_pages  # noqa: E402
 import user_pages  # noqa: E402
-from security import block_pages_turned_off, check_csrf, check_user_level, csrf_token, current_user, require_login  # noqa: E402
+import users  # noqa: E402
+from security import (block_page_sources, block_pages_turned_off, check_csrf, check_user_level, csrf_token,  # noqa: E402
+                      current_user, is_admin, require_login)
 
 PORT = 5000
 
@@ -62,6 +64,7 @@ def create_app(test_settings=None):
 
     app.teardown_appcontext(database.close_db)
     app.before_request(check_csrf)
+    app.before_request(block_page_sources)       # the HTML files are never sent as source code
     app.before_request(require_login)
     app.before_request(check_user_level)         # a child account cannot open the parent area
     app.before_request(block_pages_turned_off)     # pages switched off in App/.env
@@ -72,7 +75,8 @@ def create_app(test_settings=None):
     app.register_blueprint(student_pages.bp)    # practice pages for students (App/python/student_pages.py)
     app.jinja_env.globals.update(csrf_token=csrf_token, t=texts.t, picture=games.picture, levels_of=games.levels_of, pick=texts.pick, SKILL_TITLES=texts.SKILL_TITLES,
                                  SKILL_NAMES=texts.SKILL_NAMES, CATEGORY_NAMES=texts.CATEGORY_NAMES,
-                                 digits=texts.arabic_digits, current_user=current_user)
+                                 digits=texts.arabic_digits, current_user=current_user, is_admin=is_admin,
+                                 waiting_count=lambda: len(users.list_waiting(database.get_db())))
 
     @app.errorhandler(404)
     def not_found(_error):

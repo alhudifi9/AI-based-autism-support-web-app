@@ -20,19 +20,19 @@
   </style>
 </head>
 <body>
-<!-- The parent password (first_time: the parent chooses it). Asked again, so a child cannot change settings on a tablet left logged in -->
+<!-- The parent password (first_time: the admin chooses it). Asked again, so a child cannot change settings on a tablet left logged in -->
 <form class="card box" method="post">
   <div class="logo-top">{{ ui.logo(72) }}</div>
-  <h1>Parent area</h1>
-  {% if first_time %}<p class="sub">وليّ الأمر · Choose a parent password. It keeps the child out of the settings.<br>
+  <h1>{{ 'Admin area' if is_admin() else 'Parent area' }}</h1>
+  {% if first_time %}<p class="sub">{{ 'المسؤول' if is_admin() else 'وليّ الأمر' }} · Choose a parent password. It keeps the child out of the settings.<br>
     <small>At least 8 characters, with a letter and a number.</small></p>
-  {% else %}<p class="sub">وليّ الأمر · Type the parent password</p>{% endif %}
+  {% else %}<p class="sub">{{ 'المسؤول' if is_admin() else 'وليّ الأمر' }} · Type the parent password</p>{% endif %}
   {% for message in get_flashed_messages() %}<div class="toast warn">{{ message }}</div>{% endfor %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="password" name="password" autocomplete="{{ 'new-password' if first_time else 'off' }}" required autofocus aria-label="Parent password" placeholder="{{ '' if first_time else '••••••' }}">
   {% if first_time %}<label for="again">The same password again</label>
   <input id="again" type="password" name="password_again" autocomplete="new-password" required>{% endif %}
-  <button class="btn lg" type="submit">{{ 'Save and open' if first_time else 'Open' }} the parent area</button>
+  <button class="btn lg" type="submit">{{ 'Save and open' if first_time else 'Open' }} the {{ 'admin' if is_admin() else 'parent' }} area</button>
   <a class="back" href="{{ url_for('learner.home') }}">← Back to the child's screens</a>
 </form>
 {% if not first_time %}

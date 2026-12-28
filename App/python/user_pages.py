@@ -1,4 +1,4 @@
-"""The Users page (admin only): see, add, change and delete the accounts in the table "users".
+"""The Users page (admin only): approve, see, add, change and delete the accounts in the table "users".
 
 Address: http://127.0.0.1:5000/parent/users (log in with an admin account, then type the parent password).
 """
@@ -13,16 +13,17 @@ bp = Blueprint("users", __name__, url_prefix="/parent/users")
 
 
 @bp.route("")
-@parent_required
 @admin_required
+@parent_required
 def user_list():
     return render_template("17_user_accounts.html", lang=current_lang(), accounts=users.list_users(get_db()),
+                           waiting=users.list_waiting(get_db()), approved_roles=users.APPROVED_ROLES,
                            roles=users.ROLES, me=current_user()["user_id"])
 
 
 @bp.post("/add")
-@parent_required
 @admin_required
+@parent_required
 def add():
     form = request.form
     try:
@@ -33,9 +34,22 @@ def add():
     return redirect(url_for("users.user_list"))
 
 
-@bp.post("/<int:user_id>/change")
-@parent_required
+@bp.post("/<int:user_id>/approve")
 @admin_required
+@parent_required
+def approve(user_id):
+    """A registered account can log in from now on (to refuse it, the admin deletes it)."""
+    try:
+        name = users.approve_user(get_db(), user_id, request.form.get("role", ""))
+        flash(f"The account \"{name}\" was approved.")
+    except users.UserError as problem:
+        flash(f"The account was not approved: {problem}")
+    return redirect(url_for("users.user_list"))
+
+
+@bp.post("/<int:user_id>/change")
+@admin_required
+@parent_required
 def change(user_id):
     form = request.form
     try:
@@ -48,8 +62,8 @@ def change(user_id):
 
 
 @bp.post("/<int:user_id>/delete")
-@parent_required
 @admin_required
+@parent_required
 def delete(user_id):
     try:
         name = users.delete_user(get_db(), user_id, current_user()["user_id"])

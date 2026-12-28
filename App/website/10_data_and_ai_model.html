@@ -48,11 +48,13 @@
     <h3>Data</h3>
     <p>{% if active %}The AI learned from {{ '{:,}'.format(active.rows_used) }} answers of real students.{% else %}The AI has not been trained yet, so the app uses the child's skill rating.{% endif %}
       This child has {{ counts.attempts }} saved answers.</p>
+    {% if is_admin() %}
     <form method="post" action="{{ url_for('parent.retrain') }}" class="no-print" style="display: flex; gap: 12px; flex-wrap: wrap">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <a class="btn sm" href="{{ url_for('parent.export_csv') }}">Export answers (CSV)</a>
       <button class="btn ghost sm" style="box-shadow: inset 0 0 0 2px var(--line-2)" type="submit">Retrain the AI (about 1 minute)</button>
     </form>
+    {% endif %}
   </div>
 {% endblock %}
 

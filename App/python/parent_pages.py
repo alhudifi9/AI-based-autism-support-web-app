@@ -1,4 +1,8 @@
-"""Parent pages: the parent password, progress dashboard, AI insights report, child profile, board cards, AI model."""
+"""Parent pages: the parent password, progress dashboard, AI insights report, child profile, board cards, AI model.
+
+A parent account can look at the reports, change the child settings and show or hide cards. The routes marked with
+@admin_required (reset, add and delete cards, export, retrain) work only for an admin account.
+"""
 import csv
 import io
 
@@ -12,7 +16,8 @@ import games
 import users
 from database import BASE_DIR, DATASET_DIR, SYMBOLS_DIR, get_db, reset_progress
 from learner_pages import the_learner
-from security import check_parent_password, close_parent_area, open_parent_area, parent_is_in, parent_password_is_set, parent_required
+from security import (admin_required, calm_page, check_parent_password, close_parent_area, is_admin, open_parent_area,
+                      parent_is_in, parent_password_is_set, parent_required)
 from texts import CATEGORY_NAMES, SKILL_TITLES, current_lang
 
 bp = Blueprint("parent", __name__, url_prefix="/parent")
@@ -37,7 +42,9 @@ def check():
     target = next_page if next_page.startswith("/parent/") else url_for("parent.dashboard")
     if parent_is_in():
         return redirect(target)
-    if not parent_password_is_set():                          # the first time: the parent chooses the password
+    if not parent_password_is_set():                          # the first time: the admin chooses the password
+        if not is_admin():
+            return calm_page(403, "The admin has not chosen the parent password yet.")
         if request.method == "POST":
             try:
                 users.save_parent_password(get_db(), request.form.get("password", ""), request.form.get("password_again", ""))
@@ -100,6 +107,7 @@ def insights_report():
 
 # ===== RESET PROGRESS (start the levels again, or delete everything) =====
 @bp.route("/reset", methods=["GET", "POST"])
+@admin_required
 @parent_required
 def reset():
     db, learner = get_db(), the_learner()
@@ -138,7 +146,7 @@ def profile():
                            chosen=learner["preferred_activities"].split(","))
 
 
-# ===== BOARD CARDS: show, hide, add and delete picture cards =====
+# ===== BOARD CARDS: show and hide (parent), add and delete (admin only) =====
 @bp.route("/board", methods=["GET", "POST"])
 @parent_required
 def board_settings():
@@ -156,9 +164,10 @@ def board_settings():
 
 
 @bp.post("/board/add")
+@admin_required
 @parent_required
 def add_card():
-    """A new picture card: the parent types the words and chooses one of the symbol pictures."""
+    """A new picture card: the admin types the words and chooses one of the symbol pictures."""
     db, learner, form = get_db(), the_learner(), request.form
     english, arabic = form.get("label_en", "").strip()[:40], form.get("label_ar", "").strip()[:40]
     category, picture = form.get("category", ""), form.get("image", "")
@@ -175,6 +184,7 @@ def add_card():
 
 
 @bp.post("/board/<int:card_id>/delete")
+@admin_required
 @parent_required
 def delete_card(card_id):
     """Delete one card and the taps saved for it (hiding a card keeps its history instead)."""
@@ -217,6 +227,7 @@ def what_if():
 
 
 @bp.route("/data/export.csv")
+@admin_required
 @parent_required
 def export_csv():
     rows = get_db().execute("SELECT a.*, t.activity_type, t.skill, t.item_id, t.difficulty_level FROM attempts a "
@@ -230,6 +241,7 @@ def export_csv():
 
 
 @bp.post("/data/retrain")
+@admin_required
 @parent_required
 def retrain():
     try:

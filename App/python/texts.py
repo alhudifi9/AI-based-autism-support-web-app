@@ -8,7 +8,7 @@ TEXT = {
     "picked": ("✨ Picked for you", "✨ اخترناه لك"),
     "picked_sub": ("A good next step, not too easy and not too hard", "خطوة مناسبة، ليست سهلة جداً ولا صعبة جداً"),
     "start": ("▶ Start", "▶ ابدأ"), "stars_today": ("{n} stars today. Well done!", "{n} نجوم اليوم. أحسنت!"),
-    "parent_link": ("🔒 Parent", "🔒 وليّ الأمر"),
+    "parent_link": ("🔒 Parent", "🔒 وليّ الأمر"), "admin_link": ("🛡️ Admin", "🛡️ المسؤول"),
     "continue": ("▶ Continue", "▶ تابِع"), "continue_where": ("Continue where you stopped", "تابِع من حيث توقفت"),
     "nav_home": ("Home", "الرئيسية"), "nav_talk": ("Talk", "تحدَّث"), "nav_games": ("Games", "الألعاب"),
     "next_level": ("Next level", "المستوى التالي"), "top_level": ("Top level!", "أعلى مستوى!"),

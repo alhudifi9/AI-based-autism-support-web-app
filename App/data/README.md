@@ -7,10 +7,10 @@
 | `Photos/` | 80 photos + 12 counting pictures | **Real photos** for the games, menus and the talk board photo mode, cropped to 480 px squares. `photos.csv` gives each photo's title, creator, license (CC0, CC BY, CC BY-SA or public domain) and source page. | Wikimedia Commons and Flickr, found with Openverse; prepared by `tools/prepare_photos.py` |
 | `Arabic_Audio/` | 59 sounds | **Recorded Arabic words** (board cards and game words), so Arabic speech works on every device, even one without an Arabic voice. `phrases.csv` lists each word with its vowel marks. Spoken by Piper (open-source, offline) with the voice ar_JO-kareem-medium; the voice's training data does not state a license, so the recordings are used only for this non-commercial education project. | `tools/make_arabic_audio.py` |
 | `synthetic_attempts.csv` | 60,000 | 200 simulated learners x 300 answers. Used to test the AI pipeline with known effects (report Section 6.3.1); not results about real learners. | `tools/make_synthetic_data.py` (fixed seed 2026, so it is the same every time) |
-| `demo_activity_dataset.csv` | 120 | The activity dataset of the example learner "Sara" (a scripted player, so the screens show realistic data): every answer given through the real website (120 answers played by `tools/demo_play.py`). Same columns as the parent's "Export dataset (CSV)" button. | Exported from `instance/autism_app.db` |
+| `demo_activity_dataset.csv` | 120 | The activity dataset of the example learner "Sara" (a scripted player, so the screens show realistic data): every answer given through the real website (120 answers played by `tools/demo_play.py`). Same columns as the admin's "Export answers (CSV)" button. | Exported from `instance/autism_app.db` |
 
 Real answers are stored in the `attempts` table of `instance/autism_app.db` and can be exported at any time from
-the parent page **Data and AI model -> Export dataset (CSV)**.
+the admin page **How the AI works -> Export answers (CSV)**.
 
 ## Columns of `synthetic_attempts.csv`
 

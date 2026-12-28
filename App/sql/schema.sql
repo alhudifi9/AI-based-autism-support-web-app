@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS users (                     -- who can log in, and at
     role TEXT NOT NULL CHECK (role IN ('admin', 'parent', 'child')),
     is_active INTEGER NOT NULL DEFAULT 1,              -- 0 = this account cannot log in
     is_main INTEGER NOT NULL DEFAULT 0,                -- 1 = the admin account written in App/.env
+    is_approved INTEGER NOT NULL DEFAULT 1,            -- 0 = registered, waiting for the admin; it cannot log in yet
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     last_login TEXT);
 

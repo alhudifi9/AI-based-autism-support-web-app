@@ -13,16 +13,16 @@
 -- 1. CREATING THE DATABASE (App/python/database.py)
 -- =====================================================================================================
 
--- Is this the first start? (no child yet)                                          database.py line 161
+-- Is this the first start? (no child yet)                                          database.py line 163
 SELECT COUNT(*) FROM learner;
 
--- First start: add the child's profile                                             database.py line 187
+-- First start: add the child's profile                                             database.py line 189
 INSERT INTO learner (display_name, language) VALUES ('', 'en');
 
--- First start: add the picture cards of the communication board                     database.py line 189
+-- First start: add the picture cards of the communication board                     database.py line 191
 INSERT INTO board_cards (learner_id, category, label_en, label_ar, image, sort_order) VALUES (?, ?, ?, ?, ?, ?);
 
--- Add every game question (questions that already exist are skipped)               database.py line 182
+-- Add every game question (questions that already exist are skipped)               database.py line 184
 INSERT OR IGNORE INTO activities (activity_type, skill, item_id, difficulty_level, item_rating) VALUES (?, ?, ?, ?, ?);
 
 
@@ -62,26 +62,26 @@ SELECT a.* FROM recommendations r JOIN activities a ON a.activity_id = r.activit
 -- 3. THE PARENT AREA (App/python/parent_pages.py)
 -- =====================================================================================================
 
--- Dashboard totals: number of answers, share correct, days played              parent_pages.py line 72
+-- Dashboard totals: number of answers, share correct, days played              parent_pages.py line 79
 SELECT COUNT(*) AS answers, COALESCE(AVG(correct), 0) AS accuracy, COUNT(DISTINCT date(timestamp)) AS days FROM attempts WHERE learner_id = ?;
 
--- Dashboard: the 3 most used board cards in the last 7 days                    parent_pages.py line 81
+-- Dashboard: the 3 most used board cards in the last 7 days                    parent_pages.py line 88
 SELECT c.image, c.label_en, COUNT(*) AS taps FROM communication_log l JOIN board_cards c ON c.card_id = l.card_id WHERE l.learner_id = ? AND l.created_at >= date('now', 'localtime', '-7 days') GROUP BY c.card_id ORDER BY taps DESC LIMIT 3;
 
--- Save the child's profile                                                     parent_pages.py line 133
+-- Save the child's profile                                                     parent_pages.py line 141
 UPDATE learner SET language = ?, preferred_activities = ?, calm_mode = ?, picture_style = ? WHERE learner_id = ?;
 
--- Show or hide a board card                                                    parent_pages.py line 148
+-- Show or hide a board card                                                    parent_pages.py line 156
 UPDATE board_cards SET is_visible = 1 - is_visible WHERE card_id = ? AND learner_id = ?;
 
--- Add a new board card at the end of the board                                parent_pages.py line 171
+-- Add a new board card at the end of the board                                parent_pages.py line 180
 INSERT INTO board_cards (learner_id, category, label_en, label_ar, image, sort_order) VALUES (?, ?, ?, ?, ?, ?);
 
--- Delete a board card: first its taps (they link to it), then the card       parent_pages.py lines 178-179
+-- Delete a board card: first its taps (they link to it), then the card       parent_pages.py lines 197-198
 DELETE FROM communication_log WHERE card_id = ?;
 DELETE FROM board_cards WHERE card_id = ?;
 
--- Export every answer as a CSV file                                            parent_pages.py line 234
+-- Export every answer as a CSV file                                            parent_pages.py line 233
 SELECT a.*, t.activity_type, t.skill, t.item_id, t.difficulty_level FROM attempts a JOIN activities t ON t.activity_id = a.activity_id ORDER BY a.attempt_id;
 
 
@@ -124,48 +124,54 @@ SELECT card_id, created_at FROM communication_log WHERE learner_id = ? ORDER BY 
 -- 5. RESET PROGRESS (App/python/database.py, parent page "Reset progress")
 -- =====================================================================================================
 
--- Start every skill again at 1200                                              database.py line 215
+-- Start every skill again at 1200                                              database.py line 217
 UPDATE skill_ratings SET elo_rating = ?, attempt_count = 0 WHERE learner_id = ?;
 
--- Put every question back to its starting difficulty                           database.py line 216
+-- Put every question back to its starting difficulty                           database.py line 218
 UPDATE activities SET item_rating = ? + ? * (difficulty_level - 1), answer_count = 0;
 
--- Forget the AI's past choices                                                 database.py line 218
+-- Forget the AI's past choices                                                 database.py line 220
 DELETE FROM recommendations WHERE learner_id = ?;
 
--- Only when "delete everything" is chosen: delete answers, taps and breaks     database.py line 221
+-- Only when "delete everything" is chosen: delete answers, taps and breaks     database.py line 223
 DELETE FROM attempts WHERE learner_id = ?;
 DELETE FROM communication_log WHERE learner_id = ?;
 DELETE FROM break_events WHERE learner_id = ?;
 
 
 -- =====================================================================================================
--- 6. USER ACCOUNTS AND LEVELS (App/python/users.py, parent page "Users")
+-- 6. USER ACCOUNTS AND LEVELS (App/python/users.py, admin page "Users")
 -- =====================================================================================================
 
--- Log in: find the account by its name (passwords are checked as hashes, in Python)   users.py line 33
+-- Log in: find the account by its name (passwords are checked as hashes, in Python)   users.py line 36
 SELECT * FROM users WHERE username = ?;
 
--- Save the time of the last login                                              users.py line 53
+-- Save the time of the last login                                              users.py line 66
 UPDATE users SET last_login = datetime('now', 'localtime') WHERE user_id = ?;
 
--- The Users page: every account, the main admin first                          users.py line 41
-SELECT * FROM users ORDER BY is_main DESC, role, username;
+-- The Users page: every account, the main admin first                          users.py line 44
+SELECT * FROM users WHERE is_approved = 1 ORDER BY is_main DESC, role, username;
 
--- Create account page: a person registers with an email (level: parent)        users.py line 113
-INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, ?);
+-- The Users page: registered accounts that wait for approval                   users.py line 49
+SELECT * FROM users WHERE is_approved = 0 ORDER BY created_at, user_id;
 
--- Save the parent password as a hash (chosen the first time the area is opened) users.py line 133
+-- Create account page: a person registers with an email and waits for approval users.py line 128
+INSERT INTO users (username, email, password_hash, role, is_approved) VALUES (?, ?, ?, ?, 0);
+
+-- The admin approves a waiting account and chooses its level                   users.py line 172
+UPDATE users SET is_approved = 1, role = ? WHERE user_id = ?;
+
+-- Save the parent password as a hash (chosen the first time the area is opened) users.py line 148
 UPDATE learner SET parent_password_hash = ?;
 
--- Add an account (the password is stored as a hash, never as text)             users.py line 141
+-- Add an account (the password is stored as a hash, never as text)             users.py line 156
 INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?);
 
--- Change the level of an account, or stop it from logging in                   users.py line 159
+-- Change the level of an account, or stop it from logging in                   users.py line 188
 UPDATE users SET role = ?, is_active = ? WHERE user_id = ?;
 
--- Give an account a new password                                               users.py line 161
+-- Give an account a new password                                               users.py line 190
 UPDATE users SET password_hash = ? WHERE user_id = ?;
 
--- Delete an account                                                            users.py line 174
+-- Delete an account                                                            users.py line 203
 DELETE FROM users WHERE user_id = ?;

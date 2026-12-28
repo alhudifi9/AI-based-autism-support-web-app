@@ -1,9 +1,11 @@
 """User accounts and their levels (roles), stored in the database table "users".
 
 Three levels:
-  admin   everything, and the Users page where accounts are added, changed and deleted
-  parent  the child's screens and the parent area
+  admin   everything, and the only one who manages accounts, adds or deletes cards, resets, exports and retrains
+  parent  the child's screens, the reports, the child settings, and showing or hiding cards
   child   the child's screens only (Home, Talk, Games)
+
+An account made on the Create account page waits (is_approved = 0) until an admin approves it on the Users page.
 
 Passwords are never stored as text, only as a salted hash (werkzeug.security), so DBeaver shows no password.
 The main account is the one in App/.env (APP_USERNAME / APP_PASSWORD): it is always an active admin and follows that
@@ -16,10 +18,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 ROLES = {"admin": "Admin", "parent": "Parent", "child": "Child"}
 NAME_PATTERN = re.compile(r"^[\w.-]{3,30}$")      # letters (also Arabic), digits, _ . - and 3 to 30 of them
-MIN_PASSWORD_LENGTH = 4
-MIN_STRONG_LENGTH = 8                             # a new account and the parent password need a strong one
+MIN_PASSWORD_LENGTH = 4                           # enough for a child account, which opens only the child's screens
+MIN_STRONG_LENGTH = 8                             # adult accounts and the parent password need a strong one
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")   # name@example.com
 REGISTERED_ROLE = "parent"                        # the level of an account made on the Create account page
+APPROVED_ROLES = ("parent", "child")              # the levels an admin can choose when approving an account
 DEMO_ACCOUNTS = [("parent", "parent", "parent"), ("child", "child", "child")]   # name, password, role
 # Checked when the name does not exist, so a wrong name takes as long as a wrong password
 _DUMMY_HASH = generate_password_hash("not a real password")
@@ -38,7 +41,12 @@ def find_by_id(db: sqlite3.Connection, user_id: int):
 
 
 def list_users(db: sqlite3.Connection):
-    return db.execute("SELECT * FROM users ORDER BY is_main DESC, role, username").fetchall()
+    return db.execute("SELECT * FROM users WHERE is_approved = 1 ORDER BY is_main DESC, role, username").fetchall()
+
+
+def list_waiting(db: sqlite3.Connection):
+    """The registered accounts that an admin has not approved yet, the oldest first."""
+    return db.execute("SELECT * FROM users WHERE is_approved = 0 ORDER BY created_at, user_id").fetchall()
 
 
 def password_matches(user, password: str) -> bool:
@@ -47,6 +55,11 @@ def password_matches(user, password: str) -> bool:
         check_password_hash(_DUMMY_HASH, password)
         return False
     return bool(user["is_active"]) and check_password_hash(user["password_hash"], password)
+
+
+def password_stamp(user) -> str:
+    """The random salt inside the saved hash: it changes with every new password and differs for every account."""
+    return user["password_hash"].split("$")[1]
 
 
 def record_login(db: sqlite3.Connection, user_id: int) -> None:
@@ -64,13 +77,13 @@ def sync_main_account(db: sqlite3.Connection, username: str, password: str) -> N
             db.execute("UPDATE users SET is_main = 0 WHERE user_id = ?", (main["user_id"],))
         main = same_name                                       # it becomes the main account
     if main is None:
-        db.execute("INSERT INTO users (username, password_hash, role, is_main) VALUES (?, ?, 'admin', 1)",
+        db.execute("INSERT OR IGNORE INTO users (username, password_hash, role, is_main) VALUES (?, ?, 'admin', 1)",
                    (username, generate_password_hash(password)))
     else:
         new_hash = main["password_hash"] if check_password_hash(main["password_hash"], password) \
             else generate_password_hash(password)              # hash again only when the password changed
-        db.execute("UPDATE users SET username = ?, password_hash = ?, role = 'admin', is_active = 1, is_main = 1 "
-                   "WHERE user_id = ?", (username, new_hash, main["user_id"]))
+        db.execute("UPDATE users SET username = ?, password_hash = ?, role = 'admin', is_active = 1, "
+                   "is_approved = 1, is_main = 1 WHERE user_id = ?", (username, new_hash, main["user_id"]))
     db.commit()
 
 
@@ -87,8 +100,12 @@ def check_values(username: str, password: str, role: str, password_needed: bool 
         raise UserError("The name needs 3 to 30 letters or digits (no spaces).")
     if role not in ROLES:
         raise UserError("Choose a level: Admin, Parent or Child.")
-    if (password or password_needed) and len(password) < MIN_PASSWORD_LENGTH:
+    if not password and not password_needed:
+        return
+    if role == "child" and len(password) < MIN_PASSWORD_LENGTH:
         raise UserError(f"The password needs at least {MIN_PASSWORD_LENGTH} characters.")
+    if role != "child" and not is_strong(password):
+        raise UserError(f"The password needs at least {MIN_STRONG_LENGTH} characters, with a letter and a number.")
 
 
 def is_strong(password: str) -> bool:
@@ -98,19 +115,17 @@ def is_strong(password: str) -> bool:
 
 
 def register(db: sqlite3.Connection, email: str, username: str, password: str, password_again: str) -> int:
-    """The Create account page: check the values, add the account and return its number."""
+    """The Create account page: check the values, add the account (it waits for approval) and return its number."""
     email, username, password = email.strip().lower(), username.strip(), password.strip()
     if len(email) > 254 or not EMAIL_PATTERN.match(email):
         raise UserError("Type a full email address, like name@example.com.")
     check_values(username, password, REGISTERED_ROLE)
-    if not is_strong(password):
-        raise UserError(f"The password needs at least {MIN_STRONG_LENGTH} characters, with a letter and a number.")
     if password != password_again.strip():
         raise UserError("The two passwords are not the same.")
     if find_by_name(db, username) is not None:
         raise UserError(f"The name \"{username}\" is already used.")
     try:
-        user_id = db.execute("INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, ?)",
+        user_id = db.execute("INSERT INTO users (username, email, password_hash, role, is_approved) VALUES (?, ?, ?, ?, 0)",
                              (username, email, generate_password_hash(password), REGISTERED_ROLE)).lastrowid
     except sqlite3.IntegrityError as error:                    # the email is UNIQUE in the table
         raise UserError("This email already has an account. Log in instead.") from error
@@ -118,7 +133,7 @@ def register(db: sqlite3.Connection, email: str, username: str, password: str, p
     return user_id
 
 
-# ===== PARENT PASSWORD (chosen by the parent, saved as a hash in the table learner) =====
+# ===== PARENT PASSWORD (chosen by the admin, saved as a hash in the table learner) =====
 def parent_password_hash(db: sqlite3.Connection) -> str:
     row = db.execute("SELECT parent_password_hash FROM learner ORDER BY learner_id LIMIT 1").fetchone()
     return row[0] if row else ""
@@ -143,6 +158,20 @@ def add_user(db: sqlite3.Connection, username: str, password: str, role: str) ->
     except sqlite3.IntegrityError as error:                    # the name is UNIQUE in the table
         raise UserError(f"The name \"{username}\" is already used.") from error
     db.commit()
+
+
+def approve_user(db: sqlite3.Connection, user_id: int, role: str) -> str:
+    """Let a registered account log in, at the level the admin chose. Returns its name."""
+    user = find_by_id(db, user_id)
+    if user is None:
+        raise UserError("This account does not exist any more.")
+    if user["is_approved"]:
+        raise UserError("This account is already approved.")
+    if role not in APPROVED_ROLES:
+        raise UserError("Choose a level: Parent or Child.")
+    db.execute("UPDATE users SET is_approved = 1, role = ? WHERE user_id = ?", (role, user_id))
+    db.commit()
+    return user["username"]
 
 
 def change_user(db: sqlite3.Connection, user_id: int, role: str, is_active: bool, new_password: str,

@@ -8,6 +8,9 @@ body.parent { background: #f4f5fa; }
 .side a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; font-size: 15px; font-weight: 700; }
 .side a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
 .side a.on { background: rgba(255, 255, 255, .13); color: #fff; box-shadow: inset 3px 0 0 var(--sky); }
+.admin .side { background: linear-gradient(180deg, #35246e, #46328f); }   /* the admin area has its own color */
+.side .only { margin: 14px 12px 4px; font-size: 12px; font-weight: 800; color: #d9d0ff; }
+.side .count { margin-inline-start: auto; background: var(--amber-soft); color: var(--amber-ink); border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 800; }
 .side .sep { height: 1px; background: rgba(255, 255, 255, .1); margin: 10px 6px; }
 .side .who { margin-top: auto; display: flex; gap: 10px; align-items: center; font-size: 12px; background: rgba(255, 255, 255, .07);
              padding: 12px; border-radius: 14px; }
@@ -79,7 +82,7 @@ input:focus, select:focus { border-color: var(--blue); outline: none; }
 @media (max-width: 900px) {
   .p-layout { grid-template-columns: 1fr; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 12px; }
-  .side .who, .side .sep { display: none; } .brand { width: 100%; margin-bottom: 6px; }
+  .side .who, .side .sep, .side .only { display: none; } .brand { width: 100%; margin-bottom: 6px; }
   .p-main { padding: 18px 16px 40px; } .g2, .g4 { grid-template-columns: 1fr; }
 }
 @media print {

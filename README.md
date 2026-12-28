@@ -16,8 +16,8 @@
 | For the child | For the parent |
 | --- | --- |
 | **Talk board**: picture cards that speak a word when tapped | **Dashboard**: progress and a weekly report |
-| **Games**: learning games that get easier or harder with an AI model | **Picture cards**: add, show, hide or delete cards |
-| **Calm mode**: softer colors and no animations | **Users**: add, change or delete accounts (admin) |
+| **Games**: learning games that get easier or harder with an AI model | **Picture cards**: show or hide cards (the admin also adds and deletes them) |
+| **Calm mode**: softer colors and no animations | **Users**: approve, add, change or delete accounts (admin) |
 
 ## Start the app
 
@@ -32,18 +32,27 @@ Nothing needs to be installed: Python and all the libraries are inside `App/runt
 
 | Name | Password | Level | Can open |
 | --- | --- | --- | --- |
-| `user` | `user` | Admin | Everything, and the **Users** page |
-| `parent` | `parent` | Parent | The child's screens and the parent area |
-| `child` | `child` | Child | The child's screens only |
+| `user` | `user` | Admin | Everything. Only the admin can approve and manage users, add or delete picture cards, reset the progress, export the data and retrain the AI |
+| `parent` | `parent` | Parent | The child's screens, the reports, the child settings, and showing or hiding picture cards |
+| `child` | `child` | Child | The child's screens only (Home, Talk, Games) |
 
 New users click **Create an account** on the login page and type an email, a name and a password (at least 8
-characters, with a letter and a number). A new account has the Parent level.
+characters, with a letter and a number). The account **cannot log in until the admin approves it**:
 
-The **Parent** button asks for a second password. The parent chooses it the first time the parent area is opened.
+1. Log in as the admin. The app opens the **Users** page (after the parent password).
+2. Under **Waiting for approval**, choose the level (Parent or Child) and click **Approve**, or click **Reject**.
+3. The new user can now log in.
+
+The **Parent** button (**Admin** for the admin) asks for a second password. The admin chooses it the first time.
+After five wrong login passwords, that name must wait one minute.
+
+Before other people use the app, change the three passwords above: `user` in `App/.env`, the others on the **Users**
+page. Users only see web pages, so they cannot change the code. Whoever can open this folder in Windows can, so keep
+the admin computer locked.
 
 ## Settings
 
-Open [`App/.env`](App/.env) with Notepad++, change the text after `=`, save and press F5 (no restart needed).
+Open [`App/.env`](App/.env) with Notepad++, change the text after `=`, save and press F5 (no restart needed). A new name or password works at the next login.
 
 | Setting | What it changes |
 | --- | --- |

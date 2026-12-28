@@ -38,6 +38,7 @@
   <small class="rule">At least 8 characters, with a letter and a number</small>
   <label for="password_again">The same password again · أعد كلمة المرور</label>
   <input id="password_again" type="password" name="password_again" minlength="8" autocomplete="new-password" required>
+  <small class="rule">The admin approves every new account before its first login.</small>
   <button class="btn lg" type="submit">Create account · إنشاء</button>
   <p class="other">Already have an account? <a href="{{ url_for('login.login') }}">Log in · دخول</a></p>
 </form>

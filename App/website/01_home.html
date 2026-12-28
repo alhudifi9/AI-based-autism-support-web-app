@@ -86,5 +86,5 @@
     <a class="btn go lg" href="{{ next_url }}">{{ t('start', lang) }}</a>
   </div>
 {% endblock %}
-{# The parent button is not shown to a child account #}
-{% block after %}{% if current_user() and current_user().role != 'child' %}<a class="parent-link" href="{{ url_for('parent.check') }}">{{ t('parent_link', lang) }}</a>{% endif %}{% endblock %}
+{# An admin gets the Admin button, a parent the Parent button, a child account neither #}
+{% block after %}{% if is_admin() %}<a class="parent-link" href="{{ url_for('parent.check', next=url_for('users.user_list')) }}">{{ t('admin_link', lang) }}</a>{% elif current_user() and current_user().role != 'child' %}<a class="parent-link" href="{{ url_for('parent.check') }}">{{ t('parent_link', lang) }}</a>{% endif %}{% endblock %}

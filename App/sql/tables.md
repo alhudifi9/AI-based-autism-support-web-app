@@ -192,8 +192,8 @@ Every break the app suggested.
 ## users
 
 Who can log in, and at which level. It is not linked to the other tables. New people make their own
-account on `/register` (level `parent`). All accounts are managed on the parent page **Users** (`/parent/users`,
-admin only). The main admin account is copied from `App/.env`.
+account on `/register`; it cannot log in until an admin approves it (`is_approved`). All accounts are managed on
+the admin page **Users** (`/parent/users`, admin only). The main admin account is copied from `App/.env`.
 
 | Column | Type | Key / rule | Meaning |
 | --- | --- | --- | --- |
@@ -201,8 +201,9 @@ admin only). The main admin account is copied from `App/.env`.
 | `username` | TEXT | required, **unique** (upper and lower case are the same) | Login name |
 | `email` | TEXT | optional, **unique** | Email typed on the **Create account** page. Empty for accounts made on the Users page |
 | `password_hash` | TEXT | required | The password after hashing. The password itself is never stored |
-| `role` | TEXT | required, one of `admin`, `parent`, `child` | Level: admin = everything, parent = child screens and parent area, child = child screens only |
+| `role` | TEXT | required, one of `admin`, `parent`, `child` | Level: admin = everything, parent = child screens and the parent area without the admin options, child = child screens only |
 | `is_active` | INTEGER | required, default `1` | 0 = this account cannot log in |
 | `is_main` | INTEGER | required, default `0` | 1 = the admin account written in `App/.env` (cannot be deleted) |
+| `is_approved` | INTEGER | required, default `1` | 0 = registered on `/register` and waiting for the admin, so it cannot log in yet |
 | `created_at` | TEXT | required, default `datetime('now', 'localtime')` | When the account was made |
 | `last_login` | TEXT | optional | When the account last logged in |

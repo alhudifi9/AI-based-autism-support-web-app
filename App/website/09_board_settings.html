@@ -20,9 +20,10 @@
 </style>
 {% endblock %}
 {% block heading %}Communication board{% endblock %}
-{% block lead %}Add, show, hide or delete picture cards on the child's board. Hidden cards keep their history and are never suggested by the AI. Symbols: Tawasol (Mada, Qatar), CC BY-SA 4.0.{% endblock %}
+{% block lead %}{{ 'Add, show, hide or delete' if is_admin() else 'Show or hide' }} picture cards on the child's board. Hidden cards keep their history and are never suggested by the AI. Symbols: Tawasol (Mada, Qatar), CC BY-SA 4.0.{% endblock %}
 {% block content %}
-  <!-- ADD: a new row in the table board_cards -->
+  {% if is_admin() %}
+  <!-- ADD (admin only): a new row in the table board_cards -->
   <form class="card add" method="post" action="{{ url_for('parent.add_card') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div><label class="title" for="label_en">Word (English)</label><input id="label_en" type="text" name="label_en" maxlength="40" required></div>
@@ -34,6 +35,7 @@
         <img class="preview" id="preview" src="{{ url_for('learner.symbol', name=pictures[0]) if pictures }}" alt=""></div></div>
     <button class="btn go" type="submit">{{ ui.icon('plus', 18) }} Add card</button>
   </form>
+  {% endif %}
   {% if patterns.pairs %}
   <div class="card ai-card" style="margin-bottom: 8px">
     <h3>{{ ui.icon('brain', 18) }} What the board's AI has learned</h3>
@@ -50,9 +52,9 @@
           <input type="hidden" name="card_id" value="{{ card.card_id }}">
           <img class="pic" src="{{ url_for('learner.symbol', name=card.image) }}" alt="{{ card.label_en }}"><b>{{ card.label_en }}</b><small>{{ card.label_ar }}</small>
           <button class="btn sm {{ 'go' if card.is_visible }}" type="submit">{{ 'Shown ✓' if card.is_visible else 'Hidden' }}</button>
-          <!-- DELETE: removes the row from board_cards (and its taps) -->
+          {% if is_admin() %}<!-- DELETE (admin only): removes the row from board_cards (and its taps) -->
           <button class="del" type="submit" formaction="{{ url_for('parent.delete_card', card_id=card.card_id) }}"
-                  data-confirm="Delete the card “{{ card.label_en }}”? Its saved taps are deleted too. Hide keeps them.">Delete</button>
+                  data-confirm="Delete the card “{{ card.label_en }}”? Its saved taps are deleted too. Hide keeps them.">Delete</button>{% endif %}
         </form>
       {% endfor %}
     </div>

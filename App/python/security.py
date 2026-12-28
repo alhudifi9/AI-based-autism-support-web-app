@@ -1,15 +1,20 @@
-"""Login, user levels, parent area check and form protection (report Section 5.3.8).
+"""Login, user levels, parent area check and form protection (report Section 4.10).
 
   - The login page checks the name and password against the table "users" (python/users.py). The main admin
     account is the one in App/.env (APP_USERNAME / APP_PASSWORD, default user / user).
+  - A new account from the Create account page cannot log in until an admin approves it on the Users page.
   - The level of the account decides what it can open: a child account sees only the child's screens, a parent
-    account also the parent area, and an admin account also the Users page.
+    account also the parent area, and only an admin account opens the pages marked with @admin_required
+    (users, adding and deleting cards, reset, export, retraining and the practice page with the tables).
   - The parent area asks a second password, so a child does not change settings on a tablet that a parent left
-    logged in. There is no default: the parent chooses a strong one the first time, and only its hash is saved.
+    logged in. There is no default: the admin chooses a strong one the first time, and only its hash is saved.
     PARENT_PASSWORD in App/.env is for a forgotten password: a strong value there is used instead.
+  - After 5 wrong passwords for one name, that device waits one minute.
   - A page whose PAGE_... switch is 0 in App/.env is turned off.
+No page of the website can change the code or App/.env: that needs the project folder on this computer.
 """
 import secrets
+import threading
 import time
 from functools import wraps
 
@@ -23,6 +28,10 @@ from settings import pages_turned_off, read_settings
 PARENT_TIMEOUT_MIN = 30          # the parent area closes after 30 minutes without activity
 OPEN_WITHOUT_LOGIN = ("login.login", "login.register", "static")   # these open before logging in
 PARENT_PAGES = "/parent"         # child accounts cannot open these addresses
+MAX_WRONG_LOGINS = 5             # wrong passwords for one name on one device ...
+LOGIN_WAIT_SECONDS = 60          # ... before that device waits this long
+LOGIN_LOCK = threading.Lock()    # wrong passwords are counted one at a time, also when many arrive together
+PUBLIC_FILES = (".css", ".js", ".svg", ".woff2", ".txt", ".png", ".jpg")   # files of website/ a browser may load
 
 
 def setting(name):
@@ -40,33 +49,55 @@ def calm_page(code, message):
 
 
 # ===== LOGIN PAGE (the first screen) =====
-def check_login(username: str, password: str) -> bool:
-    """The name ignores capitals and spaces around it; the password must match exactly."""
+def check_login(username: str, password: str) -> None:
+    """Log in, or raise users.UserError with a message. The name ignores capitals; the password must match exactly."""
     db = get_db()
     users.sync_main_account(db, setting("APP_USERNAME"), setting("APP_PASSWORD"))   # App/.env may have changed
+    with LOGIN_LOCK:
+        wrong = wrong_logins(username)
+        if len(wrong) >= MAX_WRONG_LOGINS:
+            raise users.UserError("Too many wrong passwords. Wait one minute and try again.")
+        wrong.append(time.time())                      # counted before the check, removed after a right password
     user = users.find_by_name(db, username)
     if not users.password_matches(user, password.strip()):
-        return False
-    open_session(user["user_id"])
-    return True
+        raise users.UserError("The name or the password is not right. Try again.")
+    wrong.clear()
+    if not user["is_approved"]:                        # said only after the right password
+        raise users.UserError("Your account is waiting for the admin to approve it.")
+    open_session(user)
 
 
-def open_session(user_id: int) -> None:
+def wrong_logins(username: str) -> list:
+    """The times of the last wrong passwords for this name on this device (kept in memory, for one minute)."""
+    everyone = current_app.extensions.setdefault("wrong_logins", {})
+    oldest = time.time() - LOGIN_WAIT_SECONDS
+    for key in [key for key, times in everyone.items() if not times or times[-1] < oldest]:
+        everyone.pop(key, None)                        # forget the old ones
+    return everyone.setdefault((request.remote_addr, username.strip().lower()), [])
+
+
+def open_session(user) -> None:
     session.clear()                                    # a new session for the new account
-    session["user_id"] = user_id
-    users.record_login(get_db(), user_id)
+    session["user_id"] = user["user_id"]
+    session["stamp"] = users.password_stamp(user)      # ties the session to this account and this password
+    g.pop("user", None)                                # current_user() reads the new account
+    users.record_login(get_db(), user["user_id"])
 
 
 def register_account(email: str, username: str, password: str, password_again: str) -> None:
-    """Add the account and log it in. Raises users.UserError with a message when a value is not right."""
+    """Add the account; it waits for the admin. Raises users.UserError with a message when a value is not right."""
     db = get_db()
     # First, so nobody can register the name of the main admin account before its first login
     users.sync_main_account(db, setting("APP_USERNAME"), setting("APP_PASSWORD"))
-    open_session(users.register(db, email, username, password, password_again))
+    users.register(db, email, username, password, password_again)
 
 
 def register_is_on() -> bool:
     return "/register" not in pages_turned_off(current_app.config["ENV_FILE"])
+
+
+def parent_area_is_on() -> bool:
+    return PARENT_PAGES not in pages_turned_off(current_app.config["ENV_FILE"])
 
 
 def current_user():
@@ -74,16 +105,22 @@ def current_user():
     if "user" not in g:
         user_id = session.get("user_id")
         user = users.find_by_id(get_db(), user_id) if user_id is not None else None
-        if user is not None and not user["is_active"]:
+        if user is not None and not (user["is_active"] and user["is_approved"]
+                                     and session.get("stamp") == users.password_stamp(user)):
             user = None
         if user is None:
-            session.pop("user_id", None)               # a deleted or turned-off account is logged out
+            session.pop("user_id", None)               # deleted, turned off or new password: logged out
         g.user = user
     return g.user
 
 
 def is_logged_in():
     return current_user() is not None
+
+
+def is_admin():
+    user = current_user()
+    return user is not None and user["role"] == "admin"
 
 
 def require_login():
@@ -107,11 +144,10 @@ def check_user_level():
 
 
 def admin_required(view):
-    """Page decorator: only an admin account opens the page (the Users page)."""
+    """Page decorator: only an admin account opens the page; everyone else is refused by the server (403)."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        user = current_user()
-        if user is None or user["role"] != "admin":
+        if not is_admin():
             return calm_page(403, "This page is for the admin.")
         return view(*args, **kwargs)
     return wrapped
@@ -123,6 +159,13 @@ def block_pages_turned_off():
     for address in pages_turned_off(current_app.config["ENV_FILE"]):
         if path == address or path.startswith(address + "/"):
             return calm_page(404, "This page is turned off.")
+    return None
+
+
+def block_page_sources():
+    """Runs before every page: the HTML files in website/ are shown as pages, never sent as source code."""
+    if request.endpoint == "static" and not request.path.lower().endswith(PUBLIC_FILES):
+        return calm_page(404, "This page does not exist.")
     return None
 
 
